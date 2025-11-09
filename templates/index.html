@@ -1,0 +1,521 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Laakhay Data{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stat-card { transition: all 0.2s; }
+    .stat-card:hover { border-color: rgba(59, 130, 246, 0.5); }
+    .mini-chart { height: 60px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="p-2 h-full flex flex-col">
+    <!-- Header -->
+    <div class="mb-1 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Market Dashboard</h2>
+        <div class="text-xs text-gray-500">Updated: <span id="updateTime" class="text-gray-400">--:--:--</span></div>
+    </div>
+
+    <!-- Top Stats Row -->
+    <div class="grid grid-cols-6 gap-1 mb-1">
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Liquidations</div>
+            <div class="text-base font-bold text-white" id="total-liquidations">0</div>
+            <div class="text-xs text-gray-600 mt-0.5">
+                            <span class="text-yellow-400">B:<span id="binance-liq-count">0</span></span>
+                            <span class="text-blue-400"> Y:<span id="bybit-liq-count">0</span></span>
+                            <span class="text-green-400"> O:<span id="okx-liq-count">0</span></span>
+                            <span class="text-purple-400"> H:<span id="hyperliquid-liq-count">0</span></span>
+                            <span class="text-orange-400"> K:<span id="kraken-liq-count">0</span></span>
+            </div>
+        </div>
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Liq Value</div>
+            <div class="text-base font-bold text-white" id="total-value">$0</div>
+        </div>
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Long</div>
+            <div class="text-base font-bold text-red-400" id="long-liquidations">0</div>
+        </div>
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Short</div>
+            <div class="text-base font-bold text-green-400" id="short-liquidations">0</div>
+        </div>
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Total Trades</div>
+            <div class="text-base font-bold text-white" id="total-trades">0</div>
+        </div>
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 stat-card">
+            <div class="text-xs text-gray-500">Trade Rate</div>
+            <div class="text-base font-bold text-white" id="trade-rate">0/s</div>
+                    </div>
+                    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-3 gap-1 flex-1 min-h-0">
+        <!-- Left Column: Liquidations & OI -->
+        <div class="flex flex-col gap-1">
+            <!-- Liquidations Chart -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="text-xs font-semibold text-gray-400 mb-1 flex-shrink-0">Liquidation Value</div>
+                <div class="flex-1 min-h-0 relative" style="height: 0;">
+                    <canvas id="liquidationValueChart" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+                </div>
+            </div>
+            
+            <!-- Open Interest Cards -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5">
+                <div class="text-xs font-semibold text-gray-400 mb-1">Open Interest</div>
+                <div class="grid grid-cols-3 gap-1">
+                    <div class="bg-gray-900 rounded p-1">
+                        <div class="text-xs text-gray-500">BTC</div>
+                        <div class="text-sm font-bold text-white" id="oi-btc">--</div>
+        </div>
+                    <div class="bg-gray-900 rounded p-1">
+                        <div class="text-xs text-gray-500">ETH</div>
+                        <div class="text-sm font-bold text-white" id="oi-eth">--</div>
+                    </div>
+                    <div class="bg-gray-900 rounded p-1">
+                        <div class="text-xs text-gray-500">SOL</div>
+                        <div class="text-sm font-bold text-white" id="oi-sol">--</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center Column: Charts -->
+        <div class="flex flex-col gap-1">
+            <!-- Long vs Short Distribution -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="text-xs font-semibold text-gray-400 mb-1 flex-shrink-0">Long vs Short</div>
+                <div class="flex-1 min-h-0 relative" style="height: 0;">
+                    <canvas id="longShortChart" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+                </div>
+            </div>
+            
+            <!-- OI Comparison -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col flex-1 min-h-0 overflow-hidden">
+                <div class="text-xs font-semibold text-gray-400 mb-1 flex-shrink-0">OI by Exchange</div>
+                <div class="flex-1 min-h-0 relative" style="height: 0;">
+                    <canvas id="oiComparisonChart" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+    </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Recent Activity -->
+        <div class="flex flex-col gap-1">
+            <!-- Recent Liquidations -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col flex-1 min-h-0">
+                <div class="text-xs font-semibold text-gray-400 mb-1">Recent Liquidations</div>
+                <div id="recent-liquidations" class="flex-1 overflow-y-auto text-xs space-y-0.5 scrollbar-hide">
+                    <div class="text-gray-600 text-center py-4">Loading...</div>
+                </div>
+            </div>
+            
+            <!-- Recent Trades -->
+            <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col flex-1 min-h-0">
+                <div class="text-xs font-semibold text-gray-400 mb-1">Recent Trades</div>
+                <div id="recent-trades" class="flex-1 overflow-y-auto text-xs space-y-0.5 scrollbar-hide">
+                    <div class="text-gray-600 text-center py-4">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Use the global socket from base.html - access via window to avoid redeclaration
+    // Socket is already declared in base.html, so we just reference it
+    const socket = window.socket;
+    
+    let liquidationsData = [];
+    let tradesData = [];
+    let oiData = {};
+    let valueChart = null;
+    let longShortChart = null;
+    let oiComparisonChart = null;
+    const MAX_POINTS = 50;
+    
+    // Initialize charts
+    const valueCtx = document.getElementById('liquidationValueChart').getContext('2d');
+    valueChart = LaakhayComponents.createCompactLineChart(valueCtx, { labels: [], values: [] }, 'rgb(239, 68, 68)');
+    
+    const longShortCtx = document.getElementById('longShortChart').getContext('2d');
+    longShortChart = new Chart(longShortCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Long', 'Short'],
+            datasets: [{
+                data: [0, 0],
+                backgroundColor: [
+                    'rgba(239, 68, 68, 0.9)',
+                    'rgba(34, 197, 94, 0.9)'
+                ],
+                borderColor: [
+                    'rgba(239, 68, 68, 1)',
+                    'rgba(34, 197, 94, 1)'
+                ],
+                borderWidth: 2,
+                hoverOffset: 4
+            }]
+        },
+        options: {
+            ...LaakhayComponents.chartDefaults,
+            animation: {
+                duration: 0
+            },
+            cutout: '65%',
+            plugins: {
+                legend: {
+                    display: true, 
+                    position: 'bottom',
+                    labels: {
+                        color: '#9CA3AF',
+                        font: { size: 10 },
+                        padding: 12,
+                        usePointStyle: true,
+                        pointStyle: 'circle'
+                    } 
+                },
+                tooltip: {
+                    ...LaakhayComponents.chartDefaults.plugins.tooltip,
+                    callbacks: {
+                        label: function(context) {
+                            const label = context.label || '';
+                            const value = context.parsed || 0;
+                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                            return `${label}: ${value.toLocaleString()} (${percentage}%)`;
+                        }
+                    }
+                }
+            },
+            layout: {
+                padding: {
+                    top: 8,
+                    bottom: 8,
+                    left: 8,
+                    right: 8
+                }
+            }
+        }
+    });
+    
+    const oiComparisonCtx = document.getElementById('oiComparisonChart').getContext('2d');
+    oiComparisonChart = LaakhayComponents.createCompactBarChart(oiComparisonCtx, {
+        labels: ['BTC', 'ETH', 'SOL'],
+        datasets: [
+            { label: 'Binance', data: [0, 0, 0], backgroundColor: 'rgba(234, 179, 8, 0.8)' },
+            { label: 'Bybit', data: [0, 0, 0], backgroundColor: 'rgba(59, 130, 246, 0.8)' },
+            { label: 'OKX', data: [0, 0, 0], backgroundColor: 'rgba(34, 197, 94, 0.8)' },
+            { label: 'Hyperliquid', data: [0, 0, 0], backgroundColor: 'rgba(168, 85, 247, 0.8)' },
+            { label: 'Kraken', data: [0, 0, 0], backgroundColor: 'rgba(249, 115, 22, 0.8)' }
+        ]
+    }, ['rgba(234, 179, 8, 0.8)', 'rgba(59, 130, 246, 0.8)', 'rgba(34, 197, 94, 0.8)']);
+
+    // Update functions
+    function updateLiquidationValueChart() {
+        const now = Date.now();
+        const labels = liquidationsData.slice(-MAX_POINTS).map((_, i) => '');
+        const values = liquidationsData.slice(-MAX_POINTS).map(liq => parseFloat(liq.value) || 0);
+        
+        valueChart.data.labels = labels;
+        valueChart.data.datasets[0].data = values;
+        valueChart.update('none');
+    }
+
+    function updateLongShortChart() {
+        if (!longShortChart) return;
+        const long = parseInt(document.getElementById('long-liquidations').textContent.replace(/,/g, '')) || 0;
+        const short = parseInt(document.getElementById('short-liquidations').textContent.replace(/,/g, '')) || 0;
+        
+        // Only update if data changed
+        const currentData = longShortChart.data.datasets[0].data;
+        if (currentData[0] === long && currentData[1] === short) {
+            return; // No change
+        }
+        
+        longShortChart.data.datasets[0].data = [long, short];
+        longShortChart.update('none');
+    }
+
+    function updateOIComparison() {
+        if (!oiComparisonChart) return;
+        const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+        const binanceData = [];
+        const bybitData = [];
+        const okxData = [];
+        const hyperliquidData = [];
+        const krakenData = [];
+        
+        symbols.forEach(symbol => {
+            const binanceKey = `${symbol}_binance`;
+            const bybitKey = `${symbol}_bybit`;
+            const okxKey = `${symbol}_okx`;
+            const hyperliquidKey = `${symbol}_hyperliquid`;
+            const krakenKey = `${symbol}_kraken`;
+            
+            const binanceOI = oiData[binanceKey]?.open_interest || 0;
+            const bybitOI = oiData[bybitKey]?.open_interest || 0;
+            const okxOI = oiData[okxKey]?.open_interest || 0;
+            const hyperliquidOI = oiData[hyperliquidKey]?.open_interest || 0;
+            const krakenOI = oiData[krakenKey]?.open_interest || 0;
+            
+            binanceData.push(binanceOI / 1e9);
+            bybitData.push(bybitOI / 1e9);
+            okxData.push(okxOI / 1e9);
+            hyperliquidData.push(hyperliquidOI / 1e9);
+            krakenData.push(krakenOI / 1e9);
+        });
+        
+        // Only update if data changed
+        const currentData = oiComparisonChart.data.datasets.map(ds => ds.data);
+        const hasChanged = currentData.some((ds, idx) => {
+            const newData = idx === 0 ? binanceData : idx === 1 ? bybitData : idx === 2 ? okxData : idx === 3 ? hyperliquidData : krakenData;
+            return ds.length !== newData.length || ds.some((val, i) => Math.abs(val - newData[i]) > 0.001);
+        });
+        
+        if (!hasChanged) return; // No change
+        
+        oiComparisonChart.data.datasets[0].data = binanceData;
+        oiComparisonChart.data.datasets[1].data = bybitData;
+        oiComparisonChart.data.datasets[2].data = okxData;
+        oiComparisonChart.data.datasets[3].data = hyperliquidData;
+        oiComparisonChart.data.datasets[4].data = krakenData;
+        oiComparisonChart.update('none');
+    }
+
+    function updateRecentLiquidations() {
+        const container = document.getElementById('recent-liquidations');
+        const recent = liquidationsData.slice(-10).reverse();
+        
+        if (recent.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-4">No liquidations</div>';
+            return;
+        }
+        
+        container.innerHTML = recent.map(liq => `
+            <div class="flex items-center justify-between py-0.5 border-b border-gray-700/50">
+                <div class="flex items-center gap-1">
+                    ${LaakhayComponents.getProviderBadge(liq.provider)}
+                    <span class="text-gray-300">${liq.symbol}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="${liq.side === 'SELL' ? 'text-red-400' : 'text-green-400'}">${liq.side === 'SELL' ? 'L' : 'S'}</span>
+                    <span class="text-gray-400">${LaakhayComponents.formatCurrency(liq.value)}</span>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function updateRecentTrades() {
+        const container = document.getElementById('recent-trades');
+        const recent = tradesData.slice(-10).reverse();
+        
+        if (recent.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-4">No trades</div>';
+            return;
+        }
+        
+        container.innerHTML = recent.map(trade => `
+            <div class="flex items-center justify-between py-0.5 border-b border-gray-700/50">
+                <div class="flex items-center gap-1">
+                    ${LaakhayComponents.getProviderBadge(trade.provider)}
+                    <span class="text-gray-300">${trade.symbol}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="${trade.side === 'BUY' ? 'text-green-400' : 'text-red-400'}">${trade.side === 'BUY' ? 'B' : 'S'}</span>
+                    <span class="text-gray-400">${LaakhayComponents.formatCurrency(trade.price * trade.quantity)}</span>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // Socket handlers
+    socket.on('stats', (data) => {
+        console.log('Received stats:', data);
+        if (!data) {
+            console.warn('Stats data is empty');
+            return;
+        }
+        try {
+            document.getElementById('total-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.total_liquidations || 0);
+            document.getElementById('total-value').textContent = LaakhayComponents.formatCurrency(data.total_liquidation_value || 0);
+            document.getElementById('long-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.long_liquidations || 0);
+            document.getElementById('short-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.short_liquidations || 0);
+            document.getElementById('binance-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.binance_liquidations || 0);
+            document.getElementById('bybit-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.bybit_liquidations || 0);
+            document.getElementById('okx-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.okx_liquidations || 0);
+            document.getElementById('hyperliquid-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.hyperliquid_liquidations || 0);
+            document.getElementById('total-trades').textContent = LaakhayComponents.formatLargeNumber(data.total_trades || 0);
+            document.getElementById('trade-rate').textContent = ((data.total_trades || 0) / 60).toFixed(1) + '/s';
+            if (data.last_update) {
+                document.getElementById('updateTime').textContent = LaakhayComponents.formatTime(data.last_update);
+            }
+            updateLongShortChart();
+        } catch (err) {
+            console.error('Error updating stats:', err);
+        }
+    });
+
+    socket.on('liquidation', (data) => {
+        console.log('Received liquidation:', data);
+        if (!data) return;
+        liquidationsData.push(data);
+        if (liquidationsData.length > 200) liquidationsData.shift();
+        updateLiquidationValueChart();
+        updateRecentLiquidations();
+    });
+
+    socket.on('open_interest', (data) => {
+        console.log('Received open interest:', data);
+        if (!data || !data.symbol || !data.provider) return;
+        const key = `${data.symbol}_${data.provider}`;
+        oiData[key] = data;
+        
+        // Update OI cards with all providers
+        if (data.symbol === 'BTCUSDT') {
+                    const avg = ((oiData['BTCUSDT_binance']?.open_interest || 0) + 
+                                (oiData['BTCUSDT_bybit']?.open_interest || 0) + 
+                                (oiData['BTCUSDT_okx']?.open_interest || 0) +
+                                (oiData['BTCUSDT_hyperliquid']?.open_interest || 0) +
+                                (oiData['BTCUSDT_kraken']?.open_interest || 0)) / 5;
+            const el = document.getElementById('oi-btc');
+            if (el) el.textContent = LaakhayComponents.formatLargeNumber(avg);
+        }
+        if (data.symbol === 'ETHUSDT') {
+            const avg = ((oiData['ETHUSDT_binance']?.open_interest || 0) + 
+                        (oiData['ETHUSDT_bybit']?.open_interest || 0) + 
+                        (oiData['ETHUSDT_okx']?.open_interest || 0) +
+                        (oiData['ETHUSDT_hyperliquid']?.open_interest || 0)) / 4;
+            const el = document.getElementById('oi-eth');
+            if (el) el.textContent = LaakhayComponents.formatLargeNumber(avg);
+        }
+        if (data.symbol === 'SOLUSDT') {
+            const avg = ((oiData['SOLUSDT_binance']?.open_interest || 0) + 
+                        (oiData['SOLUSDT_bybit']?.open_interest || 0) + 
+                        (oiData['SOLUSDT_okx']?.open_interest || 0) +
+                        (oiData['SOLUSDT_hyperliquid']?.open_interest || 0)) / 4;
+            const el = document.getElementById('oi-sol');
+            if (el) el.textContent = LaakhayComponents.formatLargeNumber(avg);
+        }
+        
+        updateOIComparison();
+    });
+
+    socket.on('trade', (data) => {
+        console.log('Received trade:', data);
+        if (!data) return;
+        tradesData.push(data);
+        if (tradesData.length > 400) tradesData.shift();
+        updateRecentTrades();
+    });
+
+    // Initial data load function
+    function loadInitialData() {
+        console.log('Loading initial data...');
+        fetch('/api/stats')
+            .then(r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+            })
+            .then(data => {
+                console.log('Loaded stats:', data);
+                if (data) {
+                    document.getElementById('total-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.total_liquidations || 0);
+                    document.getElementById('total-value').textContent = LaakhayComponents.formatCurrency(data.total_liquidation_value || 0);
+                    document.getElementById('long-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.long_liquidations || 0);
+                    document.getElementById('short-liquidations').textContent = LaakhayComponents.formatLargeNumber(data.short_liquidations || 0);
+                    document.getElementById('binance-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.binance_liquidations || 0);
+                    document.getElementById('bybit-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.bybit_liquidations || 0);
+                    document.getElementById('okx-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.okx_liquidations || 0);
+                    document.getElementById('hyperliquid-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.hyperliquid_liquidations || 0);
+                    document.getElementById('kraken-liq-count').textContent = LaakhayComponents.formatLargeNumber(data.kraken_liquidations || 0);
+                    document.getElementById('total-trades').textContent = LaakhayComponents.formatLargeNumber(data.total_trades || 0);
+                    document.getElementById('trade-rate').textContent = ((data.total_trades || 0) / 60).toFixed(1) + '/s';
+                    if (data.last_update) {
+                        document.getElementById('updateTime').textContent = LaakhayComponents.formatTime(data.last_update);
+                    }
+                    updateLongShortChart();
+                }
+            })
+            .catch(err => console.error('Error loading stats:', err));
+    
+    fetch('/api/liquidations/recent')
+            .then(r => r.json())
+            .then(data => {
+                if (data && Array.isArray(data)) {
+                    liquidationsData = data.slice(-200);
+                    updateLiquidationValueChart();
+                    updateRecentLiquidations();
+                }
+            })
+            .catch(err => console.error('Error loading liquidations:', err));
+        
+        fetch('/api/trades/recent')
+            .then(r => r.json())
+            .then(data => {
+                if (data && Array.isArray(data)) {
+                    tradesData = data.slice(-400);
+                    updateRecentTrades();
+                }
+            })
+            .catch(err => console.error('Error loading trades:', err));
+        
+        fetch('/api/open-interest/current')
+            .then(r => r.json())
+        .then(data => {
+                if (data && typeof data === 'object') {
+                    Object.entries(data).forEach(([key, value]) => {
+                        oiData[key] = value;
+                    });
+                    updateOIComparison();
+                    // Update OI cards
+                    ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'].forEach(symbol => {
+                        const avg = ((oiData[`${symbol}_binance`]?.open_interest || 0) + 
+                                    (oiData[`${symbol}_bybit`]?.open_interest || 0) + 
+                                    (oiData[`${symbol}_okx`]?.open_interest || 0) +
+                                    (oiData[`${symbol}_hyperliquid`]?.open_interest || 0)) / 4;
+                        const el = document.getElementById(`oi-${symbol.toLowerCase().replace('usdt', '')}`);
+                        if (el) el.textContent = LaakhayComponents.formatLargeNumber(avg);
+                    });
+                }
+            })
+            .catch(err => console.error('Error loading open interest:', err));
+    }
+    
+    // Load data when socket is ready
+    function initDashboard() {
+        if (socket && socket.connected) {
+            console.log('Dashboard: Socket already connected, loading data...');
+            loadInitialData();
+        } else if (socket) {
+            // Wait for socket ready event or connect event
+            window.addEventListener('socketReady', () => {
+                console.log('Dashboard: Socket ready, loading data...');
+                loadInitialData();
+            });
+            
+            socket.on('connect', () => {
+                console.log('Dashboard: Socket connected, loading data...');
+                loadInitialData();
+            });
+        } else {
+            // Socket not ready, wait a bit
+            setTimeout(initDashboard, 100);
+        }
+    }
+    
+    // Initialize when DOM is ready
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initDashboard);
+    } else {
+        initDashboard();
+    }
+</script>
+{% endblock %}

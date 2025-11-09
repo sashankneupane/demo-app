@@ -1,0 +1,540 @@
+{% extends "base.html" %}
+
+{% block title %}Order Book Monitor - Laakhay Data{% endblock %}
+
+{% block extra_css %}
+<style>
+    /* Custom scrollbar for order book */
+    #bidsContainer::-webkit-scrollbar,
+    #asksContainer::-webkit-scrollbar {
+        width: 8px;
+    }
+    
+    #bidsContainer::-webkit-scrollbar-track,
+    #asksContainer::-webkit-scrollbar-track {
+        background: #1F2937;
+        border-radius: 4px;
+    }
+    
+    #bidsContainer::-webkit-scrollbar-thumb {
+        background: #10B981;
+        border-radius: 4px;
+    }
+    
+    #asksContainer::-webkit-scrollbar-thumb {
+        background: #EF4444;
+        border-radius: 4px;
+    }
+    
+    #bidsContainer::-webkit-scrollbar-thumb:hover {
+        background: #059669;
+    }
+    
+    #asksContainer::-webkit-scrollbar-thumb:hover {
+        background: #DC2626;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="p-2 h-full flex flex-col overflow-hidden bg-gray-900">
+    <!-- Header -->
+    <div class="mb-0.5 flex items-center justify-between flex-shrink-0">
+        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Order Book</h2>
+        <div class="text-xs text-gray-500">Updated: <span id="updateTime" class="text-gray-400">--:--:--</span></div>
+            </div>
+
+    <!-- Controls Row -->
+    <div class="flex items-center justify-between mb-0.5 flex-shrink-0 gap-2">
+        <!-- Symbol Tabs -->
+        <div class="flex gap-1">
+            <button class="symbol-tab active px-2 py-0.5 rounded bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition" data-symbol="BTCUSDT">BTC</button>
+            <button class="symbol-tab px-2 py-0.5 rounded bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition" data-symbol="ETHUSDT">ETH</button>
+            <button class="symbol-tab px-2 py-0.5 rounded bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition" data-symbol="SOLUSDT">SOL</button>
+            </div>
+        
+        <!-- Exchange Selector -->
+        <div class="flex items-center gap-1">
+            <span class="text-xs text-gray-500">Exchanges:</span>
+            <button class="exchange-toggle active px-1.5 py-0.5 rounded bg-yellow-900 text-yellow-200 text-xs font-semibold hover:bg-yellow-800 transition" data-exchange="binance" title="Binance">B</button>
+            <button class="exchange-toggle active px-1.5 py-0.5 rounded bg-blue-900 text-blue-200 text-xs font-semibold hover:bg-blue-800 transition" data-exchange="bybit" title="Bybit">Y</button>
+            <button class="exchange-toggle active px-1.5 py-0.5 rounded bg-green-900 text-green-200 text-xs font-semibold hover:bg-green-800 transition" data-exchange="okx" title="OKX">O</button>
+            <button class="exchange-toggle px-1.5 py-0.5 rounded bg-gray-700 text-gray-400 text-xs font-semibold hover:bg-gray-600 transition" data-exchange="hyperliquid" title="Hyperliquid">H</button>
+            <button class="exchange-toggle px-1.5 py-0.5 rounded bg-gray-700 text-gray-400 text-xs font-semibold hover:bg-gray-600 transition" data-exchange="kraken" title="Kraken">K</button>
+        </div>
+    </div>
+
+    <!-- Order Book Visualization - All Exchanges -->
+    <div class="grid grid-cols-3 gap-2 flex-1 min-h-0 overflow-hidden">
+        <!-- Binance Order Book -->
+        <div id="binance-orderbook" class="bg-gray-800 rounded-lg p-2 border border-yellow-500/30 flex flex-col min-h-0 overflow-hidden exchange-orderbook shadow-lg">
+            <div class="flex items-center justify-between mb-0.5 flex-shrink-0">
+                <h3 class="text-xs font-bold text-yellow-400 flex items-center">
+                    <span class="px-0.5 py-0 text-xs rounded bg-yellow-900 text-yellow-200 mr-0.5">B</span>
+                    Order Book
+                </h3>
+                <div class="text-xs text-gray-400">
+                    <span id="binance-totalBidVolume">B:--</span> | 
+                    <span id="binance-totalAskVolume">A:--</span>
+    </div>
+            </div>
+            <div class="grid grid-cols-2 gap-0.5 flex-1 min-h-0">
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-green-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-up mr-0.5 text-xs"></i>Bids
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="binance-bidsContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Binance bids -->
+        </div>
+            </div>
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-red-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-down mr-0.5 text-xs"></i>Asks
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+        </div>
+                    <div id="binance-asksContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Binance asks -->
+            </div>
+        </div>
+            </div>
+        </div>
+
+        <!-- Bybit Order Book -->
+        <div id="bybit-orderbook" class="bg-gray-800 rounded-lg p-2 border border-blue-500/30 flex flex-col min-h-0 overflow-hidden exchange-orderbook shadow-lg">
+            <div class="flex items-center justify-between mb-0.5 flex-shrink-0">
+                <h3 class="text-xs font-bold text-blue-400 flex items-center">
+                    <span class="px-0.5 py-0 text-xs rounded bg-blue-900 text-blue-200 mr-0.5">Y</span>
+                    Order Book
+                </h3>
+                <div class="text-xs text-gray-400">
+                    <span id="bybit-totalBidVolume">B:--</span> | 
+                    <span id="bybit-totalAskVolume">A:--</span>
+            </div>
+            </div>
+            <div class="grid grid-cols-2 gap-0.5 flex-1 min-h-0">
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-green-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-up mr-0.5 text-xs"></i>Bids
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+        </div>
+                    <div id="bybit-bidsContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Bybit bids -->
+    </div>
+                </div>
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-red-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-down mr-0.5 text-xs"></i>Asks
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="bybit-asksContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Bybit asks -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- OKX Order Book -->
+        <div id="okx-orderbook" class="bg-gray-800 rounded-lg p-2 border border-green-500/30 flex flex-col min-h-0 overflow-hidden exchange-orderbook shadow-lg">
+            <div class="flex items-center justify-between mb-0.5 flex-shrink-0">
+                <h3 class="text-xs font-bold text-green-400 flex items-center">
+                    <span class="px-0.5 py-0 text-xs rounded bg-green-900 text-green-200 mr-0.5">O</span>
+                    Order Book
+            </h3>
+                <div class="text-xs text-gray-400">
+                    <span id="okx-totalBidVolume">B:--</span> | 
+                    <span id="okx-totalAskVolume">A:--</span>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-0.5 flex-1 min-h-0">
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-green-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-up mr-0.5 text-xs"></i>Bids
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="okx-bidsContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- OKX bids -->
+                    </div>
+                </div>
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-red-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-down mr-0.5 text-xs"></i>Asks
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="okx-asksContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- OKX asks -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+        <!-- Hyperliquid Order Book -->
+        <div id="hyperliquid-orderbook" class="bg-gray-800 rounded-lg p-2 border border-purple-500/30 flex flex-col min-h-0 overflow-hidden exchange-orderbook hidden shadow-lg">
+            <div class="flex items-center justify-between mb-0.5 flex-shrink-0">
+                <h3 class="text-xs font-bold text-purple-400 flex items-center">
+                    <span class="px-0.5 py-0 text-xs rounded bg-purple-900 text-purple-200 mr-0.5">H</span>
+                    Order Book
+                </h3>
+                <div class="text-xs text-gray-400">
+                    <span id="hyperliquid-totalBidVolume">B:--</span> | 
+                    <span id="hyperliquid-totalAskVolume">A:--</span>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-0.5 flex-1 min-h-0">
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-green-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-up mr-0.5 text-xs"></i>Bids
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="hyperliquid-bidsContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Hyperliquid bids -->
+                    </div>
+                </div>
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-red-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-down mr-0.5 text-xs"></i>Asks
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="hyperliquid-asksContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Hyperliquid asks -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kraken Order Book -->
+        <div id="kraken-orderbook" class="bg-gray-800 rounded-lg p-2 border border-orange-500/30 flex flex-col min-h-0 overflow-hidden exchange-orderbook hidden shadow-lg">
+            <div class="flex items-center justify-between mb-0.5 flex-shrink-0">
+                <h3 class="text-xs font-bold text-orange-400 flex items-center">
+                    <span class="px-0.5 py-0 text-xs rounded bg-orange-900 text-orange-200 mr-0.5">K</span>
+                    Order Book
+                </h3>
+                <div class="text-xs text-gray-400">
+                    <span id="kraken-totalBidVolume">B:--</span> | 
+                    <span id="kraken-totalAskVolume">A:--</span>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-0.5 flex-1 min-h-0">
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-green-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-up mr-0.5 text-xs"></i>Bids
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="kraken-bidsContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Kraken bids -->
+                    </div>
+                </div>
+                <div class="bg-gray-900 rounded p-0.5 flex flex-col min-h-0 overflow-hidden">
+                    <h4 class="text-xs font-bold text-red-400 mb-0.5 flex items-center flex-shrink-0">
+                        <i class="fas fa-arrow-down mr-0.5 text-xs"></i>Asks
+                    </h4>
+                    <div class="grid grid-cols-4 text-xs text-gray-500 pb-0.5 border-b border-gray-700 flex-shrink-0">
+                        <div>Price</div>
+                        <div class="text-right">Amt</div>
+                        <div class="text-right">Cum</div>
+                        <div class="text-right">Not</div>
+                    </div>
+                    <div id="kraken-asksContainer" class="flex-1 overflow-y-auto min-h-0 text-xs" style="max-height: calc((100vh - 200px) / 2);">
+                        <!-- Kraken asks -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+<script>
+    // Use global socket from base.html
+    const socket = window.socket || io();
+    let currentSymbol = 'BTCUSDT';
+    let orderBookData = {}; // Format: {symbol_provider: data}
+    let activeExchanges = ['binance', 'bybit', 'okx']; // Default: show first 3
+
+    const formatNumber = LaakhayComponents.formatNumber;
+    
+    // Exchange selector logic - allow swapping between exchanges
+    function updateExchangeDisplay() {
+        const allExchanges = ['binance', 'bybit', 'okx', 'hyperliquid', 'kraken'];
+        allExchanges.forEach(exchange => {
+            const element = document.getElementById(`${exchange}-orderbook`);
+            if (element) {
+                if (activeExchanges.includes(exchange)) {
+                    element.classList.remove('hidden');
+                } else {
+                    element.classList.add('hidden');
+                }
+            }
+        });
+        
+        // Update toggle button states
+        document.querySelectorAll('.exchange-toggle').forEach(btn => {
+            const exchange = btn.dataset.exchange;
+            if (activeExchanges.includes(exchange)) {
+                btn.classList.add('active');
+                // Set appropriate color based on exchange
+                btn.classList.remove('bg-gray-700', 'text-gray-400');
+                if (exchange === 'binance') {
+                    btn.classList.add('bg-yellow-900', 'text-yellow-200');
+                } else if (exchange === 'bybit') {
+                    btn.classList.add('bg-blue-900', 'text-blue-200');
+                } else if (exchange === 'okx') {
+                    btn.classList.add('bg-green-900', 'text-green-200');
+                } else if (exchange === 'hyperliquid') {
+                    btn.classList.add('bg-purple-900', 'text-purple-200');
+                } else if (exchange === 'kraken') {
+                    btn.classList.add('bg-orange-900', 'text-orange-200');
+                }
+            } else {
+                btn.classList.remove('active');
+                btn.classList.remove('bg-yellow-900', 'text-yellow-200', 'bg-blue-900', 'text-blue-200', 'bg-green-900', 'text-green-200', 'bg-purple-900', 'text-purple-200', 'bg-orange-900', 'text-orange-200');
+                btn.classList.add('bg-gray-700', 'text-gray-400');
+            }
+        });
+    }
+
+    // Exchange toggle handler - swap exchanges
+    document.querySelectorAll('.exchange-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const exchange = btn.dataset.exchange;
+            
+            if (activeExchanges.includes(exchange)) {
+                // If clicking an active exchange, can't disable if only 3 are active
+                if (activeExchanges.length <= 3) {
+                    return; // Must keep at least 3 active
+                }
+                // Remove from active list (shouldn't happen with current logic)
+                activeExchanges = activeExchanges.filter(e => e !== exchange);
+            } else {
+                // If clicking inactive exchange, swap it with the first active one
+                if (activeExchanges.length >= 3) {
+                    // Remove first active exchange to make room
+                    activeExchanges.shift();
+                }
+                // Add new exchange at the end
+                activeExchanges.push(exchange);
+            }
+            
+            updateExchangeDisplay();
+        });
+    });
+    
+    // Initialize display
+    updateExchangeDisplay();
+
+    // Update Order Book Display
+    function updateOrderBook(data) {
+        if (!data || !data.symbol || !data.provider) return;
+        
+        // Store data with provider key: {symbol}_{provider}
+        const key = `${data.symbol}_${data.provider}`;
+        orderBookData[key] = data;
+        
+        // Only update if this is the current symbol
+        if (data.symbol !== currentSymbol) return;
+
+        // Update provider-specific order books (only if they're active)
+        if (activeExchanges.includes('binance')) {
+            updateProviderOrderBook('binance', data);
+        }
+        if (activeExchanges.includes('bybit')) {
+            updateProviderOrderBook('bybit', data);
+        }
+        if (activeExchanges.includes('okx')) {
+            updateProviderOrderBook('okx', data);
+        }
+        if (activeExchanges.includes('hyperliquid')) {
+            updateProviderOrderBook('hyperliquid', data);
+        }
+        if (activeExchanges.includes('kraken')) {
+            updateProviderOrderBook('kraken', data);
+        }
+    
+        // Update time
+        const timestamp = data.timestamp ? new Date(data.timestamp) : new Date();
+        document.getElementById('updateTime').textContent = LaakhayComponents.formatTime(data.timestamp);
+    }
+
+    function updateProviderOrderBook(provider, data) {
+        // Only update if this data is for the current provider
+        if (data.provider !== provider) {
+            // Try to get existing data for this provider
+            const key = `${currentSymbol}_${provider}`;
+            data = orderBookData[key];
+            if (!data) return;
+        }
+
+        const prefix = provider;
+        const totalBidVolume = Number(data.total_bid_volume) || 0;
+        const totalAskVolume = Number(data.total_ask_volume) || 0;
+
+        // Update volume totals
+        document.getElementById(`${prefix}-totalBidVolume`).textContent = `B:${LaakhayComponents.formatLargeNumber(totalBidVolume)}`;
+        document.getElementById(`${prefix}-totalAskVolume`).textContent = `A:${LaakhayComponents.formatLargeNumber(totalAskVolume)}`;
+
+        // Update order book tables
+        updateBidsTableForProvider(prefix, data.bids || []);
+        updateAsksTableForProvider(prefix, data.asks || []);
+    }
+
+
+    function updateBidsTableForProvider(provider, bids) {
+        const container = document.getElementById(`${provider}-bidsContainer`);
+        if (!container) return;
+        
+        if (!Array.isArray(bids) || bids.length === 0) {
+            container.innerHTML = '<div class="text-xs text-gray-500 py-4 text-center">No depth data</div>';
+            return;
+        }
+
+        const rawMax = bids[bids.length - 1].cumulative_quantity;
+        const maxCumulative = Number(rawMax);
+        const hasMax = Number.isFinite(maxCumulative) && maxCumulative > 0;
+        let html = '';
+        
+        // Show top 25 levels to fit in screen
+        const displayBids = bids.slice(0, 25);
+        
+        displayBids.forEach(level => {
+            const price = Number(level.price);
+            const amount = Number(level.quantity);
+            const cumulativeQty = Number(level.cumulative_quantity);
+            const notional = Number.isFinite(price) && Number.isFinite(amount) ? price * amount : null;
+            let percentage = 0;
+            if (hasMax && Number.isFinite(cumulativeQty)) {
+                const ratio = cumulativeQty / maxCumulative;
+                if (Number.isFinite(ratio)) {
+                    percentage = Math.min(Math.max(ratio * 100, 0), 100);
+                }
+            }
+            html += `
+                <div class="relative grid grid-cols-4 py-0 hover:bg-gray-700/60 transition text-xs">
+                    <div class="absolute inset-y-0 left-0 bg-green-500/10" style="width: ${percentage}%"></div>
+                    <div class="relative z-10 text-green-400 text-xs">${formatNumber(price, 2, 2)}</div>
+                    <div class="relative z-10 text-right text-gray-200 text-xs">${formatNumber(amount, 4, 4)}</div>
+                    <div class="relative z-10 text-right text-gray-400 text-xs">${formatNumber(cumulativeQty, 4, 4)}</div>
+                    <div class="relative z-10 text-right text-gray-500 text-xs">${formatNumber(notional, 2, 2)}</div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+    function updateAsksTableForProvider(provider, asks) {
+        const container = document.getElementById(`${provider}-asksContainer`);
+        if (!container) return;
+        
+        if (!Array.isArray(asks) || asks.length === 0) {
+            container.innerHTML = '<div class="text-xs text-gray-500 py-4 text-center">No depth data</div>';
+            return;
+        }
+
+        const rawMax = asks[asks.length - 1].cumulative_quantity;
+        const maxCumulative = Number(rawMax);
+        const hasMax = Number.isFinite(maxCumulative) && maxCumulative > 0;
+        let html = '';
+        
+        // Show top 25 levels to fit in screen
+        const displayAsks = asks.slice(0, 25);
+        
+        displayAsks.forEach(level => {
+            const price = Number(level.price);
+            const amount = Number(level.quantity);
+            const cumulativeQty = Number(level.cumulative_quantity);
+            const notional = Number.isFinite(price) && Number.isFinite(amount) ? price * amount : null;
+            let percentage = 0;
+            if (hasMax && Number.isFinite(cumulativeQty)) {
+                const ratio = cumulativeQty / maxCumulative;
+                if (Number.isFinite(ratio)) {
+                    percentage = Math.min(Math.max(ratio * 100, 0), 100);
+                }
+            }
+            html += `
+                <div class="relative grid grid-cols-4 py-0 hover:bg-gray-700/60 transition text-xs">
+                    <div class="absolute inset-y-0 right-0 bg-red-500/10" style="width: ${percentage}%"></div>
+                    <div class="relative z-10 text-red-400 text-xs">${formatNumber(price, 2, 2)}</div>
+                    <div class="relative z-10 text-right text-gray-200 text-xs">${formatNumber(amount, 4, 4)}</div>
+                    <div class="relative z-10 text-right text-gray-400 text-xs">${formatNumber(cumulativeQty, 4, 4)}</div>
+                    <div class="relative z-10 text-right text-gray-500 text-xs">${formatNumber(notional, 2, 2)}</div>
+                </div>
+            `;
+        });
+        container.innerHTML = html;
+    }
+
+
+    // Symbol switching
+    document.querySelectorAll('.symbol-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+            document.querySelectorAll('.symbol-tab').forEach(t => t.classList.remove('active', 'bg-gray-900'));
+            tab.classList.add('active', 'bg-gray-900');
+            currentSymbol = tab.dataset.symbol;
+            
+            // Update all active provider order books for new symbol
+            activeExchanges.forEach(exchange => {
+                updateProviderOrderBook(exchange, null);
+            });
+        });
+    });
+
+    // Socket.IO handlers
+    socket.on('connect', () => {
+        console.log('Connected to server');
+        fetch('/api/orderbook/current')
+            .then(r => r.json())
+            .then(data => {
+                Object.values(data).forEach(ob => updateOrderBook(ob));
+            });
+    });
+
+    socket.on('orderbook', (data) => {
+        updateOrderBook(data);
+    });
+</script>
+{% endblock %}

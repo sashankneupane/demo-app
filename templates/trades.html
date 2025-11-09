@@ -1,0 +1,381 @@
+{% extends "base.html" %}
+
+{% block title %}Trades - Laakhay Data{% endblock %}
+
+{% block extra_css %}
+<style>
+    .trade-row { 
+        transition: all 0.15s ease;
+        border-left: 3px solid transparent;
+    }
+    .trade-row:hover { 
+        background-color: rgba(59, 130, 246, 0.15);
+        transform: translateX(2px);
+    }
+    .trade-buy { border-left-color: rgba(34, 197, 94, 0.8); }
+    .trade-sell { border-left-color: rgba(239, 68, 68, 0.8); }
+    .trade-large { 
+        border-left-width: 4px;
+        font-weight: 600;
+    }
+    .pressure-chart-container {
+        position: relative;
+        height: 180px;
+        min-height: 180px;
+        max-height: 180px;
+    }
+    .trade-stream {
+        max-height: calc(100vh - 350px);
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="p-3 h-full flex flex-col bg-gray-900">
+    <!-- Header -->
+    <div class="mb-2 flex items-center justify-between flex-shrink-0">
+        <h2 class="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+            <i class="fas fa-exchange-alt text-blue-400"></i>
+            Live Trades Monitor
+        </h2>
+        <div class="flex items-center gap-4 text-xs text-gray-400">
+            <span>Rate: <span id="tradesPerSecond" class="text-green-400 font-bold font-mono">0</span>/s</span>
+            <span>Total: <span id="totalTrades" class="text-gray-300 font-mono">0</span></span>
+            <span class="px-2 py-1 bg-green-500/20 text-green-400 rounded">Live</span>
+        </div>
+    </div>
+
+    <!-- Symbol Filters -->
+    <div class="flex gap-2 mb-2 flex-shrink-0">
+        <button class="symbol-filter active px-3 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition border border-gray-700" data-symbol="ALL">ALL</button>
+        <button class="symbol-filter px-3 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition border border-gray-700" data-symbol="BTCUSDT">BTC</button>
+        <button class="symbol-filter px-3 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition border border-gray-700" data-symbol="ETHUSDT">ETH</button>
+        <button class="symbol-filter px-3 py-1.5 rounded-lg bg-gray-800 text-white text-xs font-semibold hover:bg-gray-700 transition border border-gray-700" data-symbol="SOLUSDT">SOL</button>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="grid grid-cols-4 gap-2 mb-2 flex-shrink-0">
+        <div class="bg-gradient-to-br from-green-900/30 to-green-800/20 rounded-lg border border-green-700/50 p-2.5">
+            <div class="text-xs text-green-400 mb-1">Buy Volume</div>
+            <div id="buyVolume" class="text-lg font-bold text-green-400">$0</div>
+            <div id="buyPercentage" class="text-xs text-gray-500 mt-0.5">0%</div>
+        </div>
+        <div class="bg-gradient-to-br from-red-900/30 to-red-800/20 rounded-lg border border-red-700/50 p-2.5">
+            <div class="text-xs text-red-400 mb-1">Sell Volume</div>
+            <div id="sellVolume" class="text-lg font-bold text-red-400">$0</div>
+            <div id="sellPercentage" class="text-xs text-gray-500 mt-0.5">0%</div>
+        </div>
+        <div class="bg-gradient-to-br from-yellow-900/30 to-yellow-800/20 rounded-lg border border-yellow-700/50 p-2.5">
+            <div class="text-xs text-yellow-400 mb-1">Large Trades</div>
+            <div id="largeTrades" class="text-lg font-bold text-yellow-400">0</div>
+            <div class="text-xs text-gray-500 mt-0.5">>$50k</div>
+        </div>
+        <div class="bg-gradient-to-br from-gray-800 to-gray-850 rounded-lg border border-gray-700 p-2.5">
+            <div class="text-xs text-gray-400 mb-1">Market Pressure</div>
+            <div id="marketPressure" class="text-lg font-bold text-white">--</div>
+            <div class="text-xs text-gray-500 mt-0.5">Real-time</div>
+        </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-12 gap-2 flex-1 min-h-0">
+        <!-- Left: Buy Trades -->
+        <div class="col-span-5 bg-gray-800 rounded-lg border border-gray-700 flex flex-col shadow-lg">
+            <div class="p-2 border-b border-gray-700 bg-green-900/20 flex-shrink-0">
+                <div class="text-xs font-semibold text-green-400 flex items-center gap-2">
+                    <i class="fas fa-arrow-up"></i>
+                    Buy Orders
+                </div>
+            </div>
+            <div id="buyStream" class="trade-stream flex-1 overflow-y-auto text-xs scrollbar-hide">
+                <div class="text-gray-600 text-center py-8">
+                    <i class="fas fa-spinner fa-spin text-2xl mb-2 block"></i>
+                    <div>Waiting for buy trades...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center: Sell Trades -->
+        <div class="col-span-5 bg-gray-800 rounded-lg border border-gray-700 flex flex-col shadow-lg">
+            <div class="p-2 border-b border-gray-700 bg-red-900/20 flex-shrink-0">
+                <div class="text-xs font-semibold text-red-400 flex items-center gap-2">
+                    <i class="fas fa-arrow-down"></i>
+                    Sell Orders
+                </div>
+            </div>
+            <div id="sellStream" class="trade-stream flex-1 overflow-y-auto text-xs scrollbar-hide">
+                <div class="text-gray-600 text-center py-8">
+                    <i class="fas fa-spinner fa-spin text-2xl mb-2 block"></i>
+                    <div>Waiting for sell trades...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Charts & Large Trades -->
+        <div class="col-span-2 flex flex-col gap-2">
+            <!-- Pressure Chart -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700 p-2 flex flex-col shadow-lg flex-shrink-0">
+                <div class="text-xs font-semibold text-gray-400 mb-2 flex items-center gap-1">
+                    <i class="fas fa-chart-area text-blue-400"></i>
+                    Pressure
+                </div>
+                <div class="pressure-chart-container">
+                    <canvas id="pressureChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Large Trades -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700 flex flex-col shadow-lg flex-1 min-h-0">
+                <div class="p-2 border-b border-gray-700 bg-yellow-900/20 flex-shrink-0">
+                    <div class="text-xs font-semibold text-yellow-400 flex items-center gap-1">
+                        <i class="fas fa-star"></i>
+                        Large (>$50k)
+                    </div>
+                </div>
+                <div id="largeTradesStream" class="trade-stream flex-1 overflow-y-auto text-xs scrollbar-hide">
+                    <div class="text-gray-600 text-center py-8">
+                        <i class="fas fa-spinner fa-spin text-2xl mb-2 block"></i>
+                        <div>Waiting...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = window.socket || io();
+    let currentFilter = 'ALL';
+    let tradesData = [];
+    let buyTrades = [];
+    let sellTrades = [];
+    let largeTrades = [];
+    let pressureChart = null;
+    let tradesCount = 0;
+    let lastTradeTime = Date.now();
+    let pressureData = { buy: Array(60).fill(0), sell: Array(60).fill(0) };
+
+    // Initialize Pressure Chart with fixed size
+    function initPressureChart() {
+        const ctx = document.getElementById('pressureChart').getContext('2d');
+        pressureChart = LaakhayComponents.createCompactLineChart(ctx, {
+            labels: Array.from({length: 60}, (_, i) => ''),
+            values: Array(60).fill(0)
+        }, 'rgb(34, 197, 94)');
+        
+        pressureChart.data.datasets.push({
+            data: Array(60).fill(0),
+            borderColor: 'rgb(239, 68, 68)',
+            backgroundColor: 'rgba(239, 68, 68, 0.1)',
+            borderWidth: 1.5,
+            fill: true,
+            tension: 0.4,
+            pointRadius: 0
+        });
+        pressureChart.data.datasets[0].label = 'Buy';
+        pressureChart.data.datasets[1].label = 'Sell';
+        pressureChart.options.plugins.legend = { 
+            display: true, 
+            position: 'bottom', 
+            labels: { 
+                color: '#9CA3AF', 
+                font: { size: 9 },
+                usePointStyle: true,
+                padding: 8
+            } 
+        };
+        pressureChart.options.maintainAspectRatio = false;
+        pressureChart.options.scales.y = {
+            beginAtZero: true,
+            ticks: {
+                color: '#9CA3AF',
+                font: { size: 8 }
+            },
+            grid: {
+                color: 'rgba(156, 163, 175, 0.1)'
+            }
+        };
+        pressureChart.options.scales.x = {
+            ticks: {
+                display: false
+            },
+            grid: {
+                display: false
+            }
+        };
+    }
+
+    function createTradeElement(trade, isLarge = false) {
+        const sideClass = trade.side === 'BUY' ? 'trade-buy' : 'trade-sell';
+        const sizeClass = isLarge ? 'trade-large' : '';
+        const sideColor = trade.side === 'BUY' ? 'text-green-400' : 'text-red-400';
+        const sideBg = trade.side === 'BUY' ? 'bg-green-500/10' : 'bg-red-500/10';
+        const value = trade.price * trade.quantity;
+        
+        return `
+            <div class="trade-row ${sideClass} ${sizeClass} px-2 py-1.5 border-b border-gray-700/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-1.5">
+                        ${LaakhayComponents.getProviderBadge(trade.provider)}
+                        <span class="text-gray-200 font-medium">${trade.symbol}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="${sideColor} font-semibold font-mono text-xs">${LaakhayComponents.formatNumber(trade.price, 2)}</span>
+                        <span class="text-gray-600">×</span>
+                        <span class="text-gray-400 font-mono text-xs">${LaakhayComponents.formatNumber(trade.quantity, 4)}</span>
+                        <span class="text-gray-300 ml-2 font-semibold text-xs">${LaakhayComponents.formatCurrency(value)}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function updateBuyStream() {
+        const container = document.getElementById('buyStream');
+        const filtered = buyTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter).slice(-100).reverse();
+        
+        if (filtered.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-8"><i class="fas fa-inbox text-2xl mb-2 block"></i><div>No buy trades</div></div>';
+            return;
+        }
+        
+        container.innerHTML = filtered.map(t => createTradeElement(t)).join('');
+        container.scrollTop = 0;
+    }
+
+    function updateSellStream() {
+        const container = document.getElementById('sellStream');
+        const filtered = sellTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter).slice(-100).reverse();
+        
+        if (filtered.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-8"><i class="fas fa-inbox text-2xl mb-2 block"></i><div>No sell trades</div></div>';
+            return;
+        }
+        
+        container.innerHTML = filtered.map(t => createTradeElement(t)).join('');
+        container.scrollTop = 0;
+    }
+
+    function updateLargeTrades() {
+        const container = document.getElementById('largeTradesStream');
+        const filtered = largeTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter).slice(-30).reverse();
+        
+        if (filtered.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-8"><i class="fas fa-inbox text-xl mb-2 block"></i><div>No large trades</div></div>';
+            return;
+        }
+        
+        container.innerHTML = filtered.map(t => createTradeElement(t, true)).join('');
+        container.scrollTop = 0;
+    }
+
+    function updateStats() {
+        const filteredBuy = buyTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter);
+        const filteredSell = sellTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter);
+        
+        const buyVol = filteredBuy.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+        const sellVol = filteredSell.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+        const totalVol = buyVol + sellVol;
+        const buyPct = totalVol > 0 ? (buyVol / totalVol * 100) : 0;
+        const sellPct = 100 - buyPct;
+        
+        const filteredLarge = largeTrades.filter(t => currentFilter === 'ALL' || t.symbol === currentFilter);
+        
+        document.getElementById('buyVolume').textContent = LaakhayComponents.formatCurrency(buyVol);
+        document.getElementById('sellVolume').textContent = LaakhayComponents.formatCurrency(sellVol);
+        document.getElementById('buyPercentage').textContent = buyPct.toFixed(1) + '%';
+        document.getElementById('sellPercentage').textContent = sellPct.toFixed(1) + '%';
+        document.getElementById('largeTrades').textContent = filteredLarge.length;
+        document.getElementById('totalTrades').textContent = LaakhayComponents.formatLargeNumber(tradesData.length);
+        
+        const pressure = buyPct > 55 ? 'Bullish' : buyPct < 45 ? 'Bearish' : 'Neutral';
+        const pressureColor = buyPct > 55 ? 'text-green-400' : buyPct < 45 ? 'text-red-400' : 'text-gray-400';
+        document.getElementById('marketPressure').innerHTML = `<span class="${pressureColor}">${pressure}</span>`;
+    }
+
+    function updatePressureChart() {
+        if (!pressureChart) return;
+        
+        const buyCount = pressureData.buy.reduce((a, b) => a + b, 0);
+        const sellCount = pressureData.sell.reduce((a, b) => a + b, 0);
+        
+        pressureChart.data.datasets[0].data.shift();
+        pressureChart.data.datasets[0].data.push(buyCount);
+        pressureChart.data.datasets[1].data.shift();
+        pressureChart.data.datasets[1].data.push(sellCount);
+        pressureChart.update('none');
+        
+        // Reset pressure data every second
+        pressureData.buy.fill(0);
+        pressureData.sell.fill(0);
+    }
+
+    // Symbol filter handlers
+    document.querySelectorAll('.symbol-filter').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.symbol-filter').forEach(b => {
+                b.classList.remove('active', 'bg-gray-900', 'border-blue-500');
+            });
+            btn.classList.add('active', 'bg-gray-900', 'border-blue-500');
+            currentFilter = btn.dataset.symbol;
+            updateBuyStream();
+            updateSellStream();
+            updateLargeTrades();
+            updateStats();
+        });
+    });
+
+    // Socket handlers
+    socket.on('trade', (data) => {
+        // Ensure side is properly set
+        if (!data.side) {
+            data.side = data.is_buyer_maker ? 'SELL' : 'BUY';
+        }
+        
+        tradesData.push(data);
+        if (tradesData.length > 2000) tradesData.shift();
+        
+        if (data.side === 'BUY') {
+            buyTrades.push(data);
+            if (buyTrades.length > 1000) buyTrades.shift();
+            pressureData.buy[59]++;
+        } else if (data.side === 'SELL') {
+            sellTrades.push(data);
+            if (sellTrades.length > 1000) sellTrades.shift();
+            pressureData.sell[59]++;
+        }
+        
+        const value = data.price * data.quantity;
+        if (value >= 50000) {
+            largeTrades.push(data);
+            if (largeTrades.length > 200) largeTrades.shift();
+        }
+        
+        tradesCount++;
+        const now = Date.now();
+        if (now - lastTradeTime >= 1000) {
+            document.getElementById('tradesPerSecond').textContent = tradesCount;
+            tradesCount = 0;
+            lastTradeTime = now;
+        }
+        
+        updateBuyStream();
+        updateSellStream();
+        updateLargeTrades();
+        updateStats();
+    });
+
+    // Update pressure chart every second
+    setInterval(updatePressureChart, 1000);
+
+    // Initialize
+    window.addEventListener('load', () => {
+        initPressureChart();
+        updateStats();
+    });
+</script>
+{% endblock %}

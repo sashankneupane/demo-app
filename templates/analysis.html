@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+
+{% block title %}Technical Analysis - Laakhay Data{% endblock %}
+
+{% block content %}
+<div class="px-4 sm:px-6 lg:px-8">
+    <!-- Header -->
+    <div class="mb-6">
+        <h1 class="text-3xl font-bold text-white mb-2">
+            <i class="fas fa-chart-line mr-3 text-blue-400"></i>Technical Analysis
+        </h1>
+        <p class="text-gray-400">Analyze market data with technical indicators</p>
+    </div>
+
+    <!-- Controls Card -->
+    <div class="bg-gray-800 rounded-lg shadow-lg p-6 mb-6 border border-gray-700">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+            <!-- Symbol Input -->
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-2">Symbol</label>
+                <input type="text" id="symbol-input" value="BTCUSDT" 
+                       class="w-full bg-gray-700 border border-gray-600 rounded-md px-4 py-2 text-white focus:outline-none focus:border-blue-500">
+            </div>
+            
+            <!-- Interval Select -->
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-2">Interval</label>
+                <select id="interval-select" 
+                        class="w-full bg-gray-700 border border-gray-600 rounded-md px-4 py-2 text-white focus:outline-none focus:border-blue-500">
+                    <option value="1m">1 Minute</option>
+                    <option value="5m">5 Minutes</option>
+                    <option value="15m">15 Minutes</option>
+                    <option value="1h">1 Hour</option>
+                    <option value="4h">4 Hours</option>
+                    <option value="1d" selected>1 Day</option>
+                </select>
+            </div>
+            
+            <!-- Load Button -->
+            <div class="flex items-end">
+                <button id="load-btn" 
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-md transition flex items-center justify-center">
+                    <i class="fas fa-download mr-2"></i>Load Data
+                </button>
+            </div>
+        </div>
+
+        <!-- Indicator Checkboxes -->
+        <div class="border-t border-gray-700 pt-4">
+            <h3 class="text-sm font-medium text-gray-300 mb-3">Technical Indicators</h3>
+            <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="sma_20" class="indicator-check form-checkbox h-4 w-4 text-blue-600">
+                    <span class="text-sm text-gray-300">SMA (20)</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="sma_50" class="indicator-check form-checkbox h-4 w-4 text-blue-600">
+                    <span class="text-sm text-gray-300">SMA (50)</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="ema_20" class="indicator-check form-checkbox h-4 w-4 text-blue-600">
+                    <span class="text-sm text-gray-300">EMA (20)</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="bbands" class="indicator-check form-checkbox h-4 w-4 text-blue-600">
+                    <span class="text-sm text-gray-300">Bollinger Bands</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="vwap" class="indicator-check form-checkbox h-4 w-4 text-blue-600">
+                    <span class="text-sm text-gray-300">VWAP</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="rsi" class="indicator-check form-checkbox h-4 w-4 text-purple-600">
+                    <span class="text-sm text-gray-300">RSI</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="macd" class="indicator-check form-checkbox h-4 w-4 text-purple-600">
+                    <span class="text-sm text-gray-300">MACD</span>
+                </label>
+                <label class="flex items-center space-x-2 p-2 rounded cursor-pointer hover:bg-gray-700">
+                    <input type="checkbox" value="atr" class="indicator-check form-checkbox h-4 w-4 text-orange-600">
+                    <span class="text-sm text-gray-300">ATR</span>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading State -->
+    <div id="loading-state" class="hidden bg-gray-800 rounded-lg shadow-lg p-12 border border-gray-700 text-center">
+        <div class="inline-block animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mb-4"></div>
+        <p class="text-gray-400">Loading data and computing indicators...</p>
+    </div>
+
+    <!-- Charts Container -->
+    <div id="charts-container" class="hidden space-y-6">
+        <!-- Main Chart (Price + Volume) -->
+        <div class="bg-gray-800 rounded-lg shadow-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-semibold text-white mb-4">Price & Volume</h2>
+            <div id="main-chart" style="height: 600px;"></div>
+        </div>
+
+        <!-- RSI Chart -->
+        <div id="rsi-container" class="hidden bg-gray-800 rounded-lg shadow-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-semibold text-white mb-4">RSI (14)</h2>
+            <div id="rsi-chart" style="height: 200px;"></div>
+        </div>
+
+        <!-- MACD Chart -->
+        <div id="macd-container" class="hidden bg-gray-800 rounded-lg shadow-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-semibold text-white mb-4">MACD</h2>
+            <div id="macd-chart" style="height: 200px;"></div>
+        </div>
+
+        <!-- ATR Chart -->
+        <div id="atr-container" class="hidden bg-gray-800 rounded-lg shadow-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-semibold text-white mb-4">ATR (14)</h2>
+            <div id="atr-chart" style="height: 200px;"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+
+<script>
+let mainChart = null;
+let rsiChart = null;
+let macdChart = null;
+let atrChart = null;
+let currentData = null;
+let indicatorSeries = {}; // Store all indicator series
+
+const chartOptions = {
+    layout: {
+        background: { color: '#1f2937' },
+        textColor: '#9ca3af',
+    },
+    grid: {
+        vertLines: { color: '#374151' },
+        horzLines: { color: '#374151' },
+    },
+    timeScale: {
+        borderColor: '#374151',
+        timeVisible: true,
+    },
+    rightPriceScale: {
+        borderColor: '#374151',
+    },
+};
+
+async function loadData() {
+    const symbol = document.getElementById('symbol-input').value.toUpperCase();
+    const interval = document.getElementById('interval-select').value;
+    // Always fetch ALL indicators
+    const allIndicators = ['sma_20', 'sma_50', 'ema_20', 'bbands', 'vwap', 'rsi', 'macd', 'atr'];
+    
+    document.getElementById('loading-state').classList.remove('hidden');
+    document.getElementById('charts-container').classList.add('hidden');
+    
+    try {
+        const response = await fetch('/api/analysis/compute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol, interval, limit: 1000, indicators: allIndicators })
+        });
+        
+        if (!response.ok) throw new Error('Failed to load data');
+        
+        currentData = await response.json();
+        renderCharts(currentData);
+        
+        document.getElementById('loading-state').classList.add('hidden');
+        document.getElementById('charts-container').classList.remove('hidden');
+    } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to load data: ' + error.message);
+        document.getElementById('loading-state').classList.add('hidden');
+    }
+}
+
+function renderCharts(data) {
+    // Remove existing charts
+    if (mainChart) mainChart.remove();
+    if (rsiChart) rsiChart.remove();
+    if (macdChart) macdChart.remove();
+    if (atrChart) atrChart.remove();
+    indicatorSeries = {};
+    
+    // Prepare data
+    const candleData = data.candles.map(c => ({
+        time: new Date(c.timestamp).getTime() / 1000,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close
+    }));
+    
+    const volumeData = data.candles.map(c => ({
+        time: new Date(c.timestamp).getTime() / 1000,
+        value: c.volume,
+        color: c.close >= c.open ? 'rgba(16, 185, 129, 0.5)' : 'rgba(239, 68, 68, 0.5)'
+    }));
+    
+    // Create main chart
+    mainChart = LightweightCharts.createChart(document.getElementById('main-chart'), {
+        ...chartOptions,
+        width: document.getElementById('main-chart').clientWidth,
+        height: 600,
+    });
+    
+    // Add candlestick series
+    const candleSeries = mainChart.addCandlestickSeries({
+        upColor: '#10b981',
+        downColor: '#ef4444',
+        borderUpColor: '#10b981',
+        borderDownColor: '#ef4444',
+        wickUpColor: '#10b981',
+        wickDownColor: '#ef4444',
+    });
+    candleSeries.setData(candleData);
+    
+    // Add volume
+    const volumeSeries = mainChart.addHistogramSeries({
+        color: '#26a69a',
+        priceFormat: { type: 'volume' },
+        priceScaleId: '',
+    });
+    volumeSeries.priceScale().applyOptions({
+        scaleMargins: { top: 0.8, bottom: 0 },
+    });
+    volumeSeries.setData(volumeData);
+    
+    // Create ALL indicator series (hidden initially)
+    if (data.indicators.sma_20 && Array.isArray(data.indicators.sma_20)) {
+        indicatorSeries.sma_20 = mainChart.addLineSeries({ color: '#3b82f6', lineWidth: 2, visible: false });
+        indicatorSeries.sma_20.setData(data.indicators.sma_20.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+    }
+    
+    if (data.indicators.sma_50 && Array.isArray(data.indicators.sma_50)) {
+        indicatorSeries.sma_50 = mainChart.addLineSeries({ color: '#f59e0b', lineWidth: 2, visible: false });
+        indicatorSeries.sma_50.setData(data.indicators.sma_50.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+    }
+    
+    if (data.indicators.ema_20 && Array.isArray(data.indicators.ema_20)) {
+        indicatorSeries.ema_20 = mainChart.addLineSeries({ color: '#8b5cf6', lineWidth: 2, visible: false });
+        indicatorSeries.ema_20.setData(data.indicators.ema_20.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+    }
+    
+    if (data.indicators.bbands && data.indicators.bbands.upper) {
+        indicatorSeries.bbands_upper = mainChart.addLineSeries({ color: '#ec4899', lineWidth: 1, lineStyle: 2, visible: false });
+        indicatorSeries.bbands_upper.setData(data.indicators.bbands.upper.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+        
+        indicatorSeries.bbands_middle = mainChart.addLineSeries({ color: '#ec4899', lineWidth: 1, visible: false });
+        indicatorSeries.bbands_middle.setData(data.indicators.bbands.middle.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+        
+        indicatorSeries.bbands_lower = mainChart.addLineSeries({ color: '#ec4899', lineWidth: 1, lineStyle: 2, visible: false });
+        indicatorSeries.bbands_lower.setData(data.indicators.bbands.lower.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+    }
+    
+    if (data.indicators.vwap && Array.isArray(data.indicators.vwap)) {
+        indicatorSeries.vwap = mainChart.addLineSeries({ color: '#14b8a6', lineWidth: 2, visible: false });
+        indicatorSeries.vwap.setData(data.indicators.vwap.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+    }
+    
+    mainChart.timeScale().fitContent();
+    
+    // Oscillator containers hidden initially; charts will be created on-demand when toggled on
+    document.getElementById('rsi-container').classList.add('hidden');
+    document.getElementById('macd-container').classList.add('hidden');
+    document.getElementById('atr-container').classList.add('hidden');
+    rsiChart = null;
+    macdChart = null;
+    atrChart = null;
+    
+    // Now show indicators based on checkbox state
+    updateIndicatorVisibility();
+}
+
+function updateIndicatorVisibility() {
+    const checked = Array.from(document.querySelectorAll('.indicator-check:checked')).map(cb => cb.value);
+    
+    // Toggle main chart indicators
+    if (indicatorSeries.sma_20) indicatorSeries.sma_20.applyOptions({ visible: checked.includes('sma_20') });
+    if (indicatorSeries.sma_50) indicatorSeries.sma_50.applyOptions({ visible: checked.includes('sma_50') });
+    if (indicatorSeries.ema_20) indicatorSeries.ema_20.applyOptions({ visible: checked.includes('ema_20') });
+    if (indicatorSeries.vwap) indicatorSeries.vwap.applyOptions({ visible: checked.includes('vwap') });
+    
+    const bbandsChecked = checked.includes('bbands');
+    if (indicatorSeries.bbands_upper) indicatorSeries.bbands_upper.applyOptions({ visible: bbandsChecked });
+    if (indicatorSeries.bbands_middle) indicatorSeries.bbands_middle.applyOptions({ visible: bbandsChecked });
+    if (indicatorSeries.bbands_lower) indicatorSeries.bbands_lower.applyOptions({ visible: bbandsChecked });
+    
+    // Toggle oscillator containers with on-demand chart creation
+    if (checked.includes('rsi')) {
+        const container = document.getElementById('rsi-container');
+        container.classList.remove('hidden');
+        if (!rsiChart && currentData?.indicators?.rsi && Array.isArray(currentData.indicators.rsi)) {
+            rsiChart = LightweightCharts.createChart(document.getElementById('rsi-chart'), {
+                ...chartOptions,
+                width: document.getElementById('rsi-chart').clientWidth || 600,
+                height: 200,
+            });
+            indicatorSeries.rsi = rsiChart.addLineSeries({ color: '#a855f7', lineWidth: 2 });
+            indicatorSeries.rsi.setData(currentData.indicators.rsi.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+            rsiChart.timeScale().fitContent();
+        } else if (rsiChart) {
+            rsiChart.resize(document.getElementById('rsi-chart').clientWidth || 600, 200);
+        }
+    } else {
+        document.getElementById('rsi-container').classList.add('hidden');
+    }
+
+    if (checked.includes('macd')) {
+        const container = document.getElementById('macd-container');
+        container.classList.remove('hidden');
+        if (!macdChart && currentData?.indicators?.macd && currentData.indicators.macd.macd) {
+            macdChart = LightweightCharts.createChart(document.getElementById('macd-chart'), {
+                ...chartOptions,
+                width: document.getElementById('macd-chart').clientWidth || 600,
+                height: 200,
+            });
+            indicatorSeries.macd = macdChart.addLineSeries({ color: '#3b82f6', lineWidth: 2 });
+            indicatorSeries.macd.setData(currentData.indicators.macd.macd.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+            indicatorSeries.macd_signal = macdChart.addLineSeries({ color: '#f59e0b', lineWidth: 2 });
+            indicatorSeries.macd_signal.setData(currentData.indicators.macd.signal.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+            indicatorSeries.macd_histogram = macdChart.addHistogramSeries({ color: '#a855f7' });
+            indicatorSeries.macd_histogram.setData(currentData.indicators.macd.histogram.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value, color: d.value >= 0 ? 'rgba(16, 185, 129, 0.5)' : 'rgba(239, 68, 68, 0.5)' })));
+            macdChart.timeScale().fitContent();
+        } else if (macdChart) {
+            macdChart.resize(document.getElementById('macd-chart').clientWidth || 600, 200);
+        }
+    } else {
+        document.getElementById('macd-container').classList.add('hidden');
+    }
+
+    if (checked.includes('atr')) {
+        const container = document.getElementById('atr-container');
+        container.classList.remove('hidden');
+        if (!atrChart && currentData?.indicators?.atr && Array.isArray(currentData.indicators.atr)) {
+            atrChart = LightweightCharts.createChart(document.getElementById('atr-chart'), {
+                ...chartOptions,
+                width: document.getElementById('atr-chart').clientWidth || 600,
+                height: 200,
+            });
+            indicatorSeries.atr = atrChart.addLineSeries({ color: '#f97316', lineWidth: 2 });
+            indicatorSeries.atr.setData(currentData.indicators.atr.map(d => ({ time: new Date(d.timestamp).getTime() / 1000, value: d.value })));
+            atrChart.timeScale().fitContent();
+        } else if (atrChart) {
+            atrChart.resize(document.getElementById('atr-chart').clientWidth || 600, 200);
+        }
+    } else {
+        document.getElementById('atr-container').classList.add('hidden');
+    }
+}
+
+// Event listeners
+document.getElementById('load-btn').addEventListener('click', loadData);
+
+document.querySelectorAll('.indicator-check').forEach(checkbox => {
+    checkbox.addEventListener('change', () => {
+        if (currentData) updateIndicatorVisibility();
+    });
+});
+
+// Handle window resize
+window.addEventListener('resize', () => {
+    if (mainChart) mainChart.resize(document.getElementById('main-chart').clientWidth, 600);
+    if (rsiChart) rsiChart.resize(document.getElementById('rsi-chart').clientWidth, 200);
+    if (macdChart) macdChart.resize(document.getElementById('macd-chart').clientWidth, 200);
+    if (atrChart) atrChart.resize(document.getElementById('atr-chart').clientWidth, 200);
+});
+</script>
+{% endblock %}

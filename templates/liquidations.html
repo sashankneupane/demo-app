@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+
+{% block title %}Liquidations - Laakhay Data{% endblock %}
+
+{% block extra_css %}
+<style>
+    .liq-row { 
+        transition: all 0.15s ease;
+        border-left: 3px solid transparent;
+    }
+    .liq-row:hover { 
+        background-color: rgba(59, 130, 246, 0.15);
+        transform: translateX(2px);
+    }
+    .liq-long { border-left-color: rgba(239, 68, 68, 0.8); }
+    .liq-short { border-left-color: rgba(34, 197, 94, 0.8); }
+    .liq-large { 
+        border-left-width: 4px;
+        font-weight: 600;
+        background: linear-gradient(90deg, rgba(239, 68, 68, 0.1) 0%, transparent 100%);
+    }
+    .chart-container {
+        position: relative;
+        height: 200px;
+        min-height: 200px;
+    }
+    #liquidation-stream {
+        max-height: calc(100vh - 280px);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="p-3 h-full flex flex-col bg-gray-900">
+    <!-- Header -->
+    <div class="mb-2 flex items-center justify-between flex-shrink-0">
+        <h2 class="text-sm font-bold text-gray-300 uppercase tracking-wider flex items-center gap-2">
+            <i class="fas fa-fire text-red-500"></i>
+            Liquidations Monitor
+        </h2>
+        <div class="flex items-center gap-4 text-xs text-gray-400">
+            <span>Updated: <span id="updateTime" class="text-gray-300 font-mono">--:--:--</span></span>
+            <span class="px-2 py-1 bg-green-500/20 text-green-400 rounded">Live</span>
+        </div>
+    </div>
+
+    <!-- Filters & Stats Row -->
+    <div class="grid grid-cols-12 gap-2 mb-2 flex-shrink-0">
+        <input type="text" id="symbol-filter" placeholder="Filter Symbol" 
+               class="col-span-2 bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+        <select id="side-filter" class="col-span-2 bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+            <option value="">All Sides</option>
+            <option value="SELL">Long (SELL)</option>
+            <option value="BUY">Short (BUY)</option>
+        </select>
+        <input type="number" id="min-value" placeholder="Min $ Value" 
+               class="col-span-2 bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500">
+        <div class="flex items-center gap-2 bg-gray-800 rounded border border-gray-700 px-2 py-1.5 col-span-2">
+            <input type="checkbox" id="large-only" class="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500">
+            <label for="large-only" class="text-xs text-gray-400 cursor-pointer">Large Only (>$100k)</label>
+        </div>
+        <div class="bg-gradient-to-br from-gray-800 to-gray-850 rounded border border-gray-700 p-2 col-span-1">
+            <div class="text-xs text-gray-500 mb-0.5">Total</div>
+            <div id="liq-count" class="text-base font-bold text-white">0</div>
+        </div>
+        <div class="bg-gradient-to-br from-gray-800 to-gray-850 rounded border border-gray-700 p-2 col-span-1">
+            <div class="text-xs text-gray-500 mb-0.5">Value</div>
+            <div id="liq-total-value" class="text-base font-bold text-yellow-400">$0</div>
+        </div>
+        <div class="bg-gradient-to-br from-red-900/30 to-red-800/20 rounded border border-red-700/50 p-2 col-span-1">
+            <div class="text-xs text-red-400 mb-0.5">Long</div>
+            <div id="liq-long-count" class="text-base font-bold text-red-400">0</div>
+        </div>
+        <div class="bg-gradient-to-br from-green-900/30 to-green-800/20 rounded border border-green-700/50 p-2 col-span-1">
+            <div class="text-xs text-green-400 mb-0.5">Short</div>
+            <div id="liq-short-count" class="text-base font-bold text-green-400">0</div>
+        </div>
+    </div>
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-12 gap-2 flex-1 min-h-0">
+        <!-- Left: Charts -->
+        <div class="col-span-3 flex flex-col gap-2">
+            <!-- Symbol Distribution -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700 p-2 flex flex-col flex-1 min-h-0 shadow-lg">
+                <div class="text-xs font-semibold text-gray-400 mb-2 flex items-center gap-1">
+                    <i class="fas fa-chart-bar text-blue-400"></i>
+                    Top Symbols
+                </div>
+                <div class="chart-container">
+                    <canvas id="symbolDistChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- Value Timeline -->
+            <div class="bg-gray-800 rounded-lg border border-gray-700 p-2 flex flex-col flex-1 min-h-0 shadow-lg">
+                <div class="text-xs font-semibold text-gray-400 mb-2 flex items-center gap-1">
+                    <i class="fas fa-chart-line text-red-400"></i>
+                    Value Timeline (1h)
+                </div>
+                <div class="chart-container">
+                    <canvas id="valueTimelineChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Center & Right: Liquidation Stream -->
+        <div class="col-span-9 bg-gray-800 rounded-lg border border-gray-700 flex flex-col shadow-lg">
+            <div class="p-2 border-b border-gray-700 flex items-center justify-between bg-gray-850 flex-shrink-0">
+                <div class="text-xs font-semibold text-gray-300 flex items-center gap-2">
+                    <i class="fas fa-stream text-blue-400"></i>
+                    Live Liquidation Stream
+                </div>
+                <div class="flex items-center gap-3 text-xs text-gray-500">
+                    <span>Rate: <span id="liq-rate" class="text-green-400 font-bold">0</span>/min</span>
+                    <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                </div>
+            </div>
+            <div id="liquidation-stream" class="flex-1 overflow-y-auto text-xs scrollbar-hide">
+                <div class="text-gray-600 text-center py-8">
+                    <i class="fas fa-spinner fa-spin text-2xl mb-2 block"></i>
+                    <div>Waiting for liquidations...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const socket = window.socket || io();
+    let liquidationsData = [];
+    let filteredLiquidations = [];
+    let symbolDistChart = null;
+    let valueTimelineChart = null;
+    let liqRate = 0;
+    let lastLiqTime = Date.now();
+
+    // Initialize charts with proper sizing
+    function initCharts() {
+        const symbolDistCtx = document.getElementById('symbolDistChart').getContext('2d');
+        symbolDistChart = LaakhayComponents.createCompactBarChart(symbolDistCtx, { labels: [], values: [] }, 'rgba(59, 130, 246, 0.8)');
+        symbolDistChart.options.indexAxis = 'y';
+        symbolDistChart.options.scales.x.stacked = false;
+        symbolDistChart.options.maintainAspectRatio = false;
+
+        const valueTimelineCtx = document.getElementById('valueTimelineChart').getContext('2d');
+        valueTimelineChart = LaakhayComponents.createCompactLineChart(valueTimelineCtx, { labels: [], values: [] }, 'rgb(239, 68, 68)');
+        valueTimelineChart.options.maintainAspectRatio = false;
+    }
+
+    function createLiquidationElement(liq) {
+        const sideClass = liq.side === 'SELL' ? 'liq-long' : 'liq-short';
+        const isLarge = (liq.value || 0) >= 100000;
+        const sizeClass = isLarge ? 'liq-large' : '';
+        const sideLabel = liq.side === 'SELL' ? 'LONG' : 'SHORT';
+        const sideColor = liq.side === 'SELL' ? 'text-red-400' : 'text-green-400';
+        const sideBg = liq.side === 'SELL' ? 'bg-red-500/10' : 'bg-green-500/10';
+        
+        return `
+            <div class="liq-row ${sideClass} ${sizeClass} px-3 py-2 border-b border-gray-700/30">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        ${LaakhayComponents.getProviderBadge(liq.provider)}
+                        <span class="text-gray-200 font-semibold text-sm">${liq.symbol}</span>
+                        <span class="px-2 py-0.5 rounded text-xs font-medium ${sideColor} ${sideBg}">${sideLabel}</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="text-gray-400">
+                            <span class="font-mono">${LaakhayComponents.formatNumber(liq.price || 0, 2)}</span>
+                            <span class="mx-1 text-gray-600">×</span>
+                            <span class="font-mono">${LaakhayComponents.formatNumber(liq.quantity || 0, 4)}</span>
+                        </div>
+                        <span class="text-white font-bold text-sm">${LaakhayComponents.formatCurrency(liq.value || 0)}</span>
+                        <span class="text-gray-500 text-xs font-mono">${LaakhayComponents.formatTime(liq.timestamp)}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function applyFilters() {
+        const symbolFilter = document.getElementById('symbol-filter').value.toUpperCase();
+        const sideFilter = document.getElementById('side-filter').value;
+        const minValue = parseFloat(document.getElementById('min-value').value) || 0;
+        const largeOnly = document.getElementById('large-only').checked;
+        
+        filteredLiquidations = liquidationsData.filter(liq => {
+            if (symbolFilter && !liq.symbol.includes(symbolFilter)) return false;
+            if (sideFilter && liq.side !== sideFilter) return false;
+            if (minValue > 0 && (liq.value || 0) < minValue) return false;
+            if (largeOnly && (liq.value || 0) < 100000) return false;
+            return true;
+        });
+        
+        updateStream();
+        updateStats();
+        updateCharts();
+    }
+
+    function updateStream() {
+        const container = document.getElementById('liquidation-stream');
+        const recent = filteredLiquidations.slice(-150).reverse();
+        
+        if (recent.length === 0) {
+            container.innerHTML = '<div class="text-gray-600 text-center py-8"><i class="fas fa-inbox text-3xl mb-2 block"></i><div>No liquidations match filters</div></div>';
+            return;
+        }
+        
+        container.innerHTML = recent.map(liq => createLiquidationElement(liq)).join('');
+        // Auto-scroll to top for latest
+        container.scrollTop = 0;
+    }
+
+    function updateStats() {
+        const total = filteredLiquidations.length;
+        const totalValue = filteredLiquidations.reduce((sum, liq) => sum + (liq.value || 0), 0);
+        const longCount = filteredLiquidations.filter(liq => liq.side === 'SELL').length;
+        const shortCount = filteredLiquidations.filter(liq => liq.side === 'BUY').length;
+        
+        document.getElementById('liq-count').textContent = LaakhayComponents.formatLargeNumber(total);
+        document.getElementById('liq-total-value').textContent = LaakhayComponents.formatCurrency(totalValue);
+        document.getElementById('liq-long-count').textContent = LaakhayComponents.formatLargeNumber(longCount);
+        document.getElementById('liq-short-count').textContent = LaakhayComponents.formatLargeNumber(shortCount);
+    }
+
+    function updateCharts() {
+        // Symbol distribution
+        const symbolCounts = {};
+        filteredLiquidations.forEach(liq => {
+            symbolCounts[liq.symbol] = (symbolCounts[liq.symbol] || 0) + 1;
+        });
+        const topSymbols = Object.entries(symbolCounts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 10);
+        
+        if (symbolDistChart) {
+            symbolDistChart.data.labels = topSymbols.map(s => s[0]);
+            symbolDistChart.data.datasets[0].data = topSymbols.map(s => s[1]);
+            symbolDistChart.update('none');
+        }
+        
+        // Value timeline
+        const now = Date.now();
+        const values = filteredLiquidations
+            .filter(liq => now - new Date(liq.timestamp).getTime() < 3600000)
+            .slice(-60)
+            .map(liq => liq.value || 0);
+        
+        if (valueTimelineChart) {
+            valueTimelineChart.data.labels = values.map(() => '');
+            valueTimelineChart.data.datasets[0].data = values;
+            valueTimelineChart.update('none');
+        }
+    }
+
+    // Filter handlers
+    document.getElementById('symbol-filter').addEventListener('input', applyFilters);
+    document.getElementById('side-filter').addEventListener('change', applyFilters);
+    document.getElementById('min-value').addEventListener('input', applyFilters);
+    document.getElementById('large-only').addEventListener('change', applyFilters);
+
+    // Socket handlers
+    socket.on('liquidation', (data) => {
+        liquidationsData.push(data);
+        if (liquidationsData.length > 1000) liquidationsData.shift();
+        
+        liqRate++;
+        const now = Date.now();
+        if (now - lastLiqTime >= 60000) {
+            document.getElementById('liq-rate').textContent = liqRate;
+            liqRate = 0;
+            lastLiqTime = now;
+        }
+        
+        applyFilters();
+        document.getElementById('updateTime').textContent = LaakhayComponents.formatTime(data.timestamp);
+    });
+
+    // Initial load
+    socket.on('connect', () => {
+        fetch('/api/liquidations/recent')
+            .then(r => r.json())
+            .then(data => {
+                liquidationsData = data.slice(-1000);
+                applyFilters();
+            })
+            .catch(err => console.error('Error loading liquidations:', err));
+    });
+
+    // Initialize charts when page loads
+    window.addEventListener('load', () => {
+        initCharts();
+        updateCharts();
+    });
+</script>
+{% endblock %}

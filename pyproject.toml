@@ -1,0 +1,12 @@
+[project]
+name = "laakhay-demo-app"
+version = "0.1.0"
+description = "Laakhay Data Visualization Demo App"
+requires-python = ">=3.12"
+dependencies = [
+    "laakhay-data>=0.2.0",
+    "flask>=3.0.0",
+    "flask-socketio>=5.3.0",
+]
+
+

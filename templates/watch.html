@@ -1,0 +1,485 @@
+{% extends "base.html" %}
+
+{% block title %}Watch {{ symbol }} - Laakhay Data{% endblock %}
+
+{% block extra_css %}
+<style>
+    #priceChartContainer {
+        height: 520px;
+    }
+
+    #volumeChartContainer {
+        height: 180px;
+    }
+
+    @media (max-width: 1024px) {
+        #priceChartContainer {
+            height: 420px;
+        }
+
+        #volumeChartContainer {
+            height: 160px;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="bg-gradient-to-r from-indigo-600 to-purple-600 rounded-lg shadow-lg p-6">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div>
+                <h1 class="text-3xl font-bold text-white flex items-center gap-3">
+                    <i class="fas fa-chart-line"></i>
+                    Watch {{ symbol }}
+                </h1>
+                <p class="text-indigo-100 mt-2">
+                    Unified market view with live order depth, price action, and liquidations (Binance Spot).
+                </p>
+            </div>
+            <div class="bg-black/20 rounded-lg px-5 py-3 text-white min-w-[240px]">
+                <div class="flex justify-between text-sm text-indigo-100">
+                    <span>Mid Price</span>
+                    <span id="midPriceDisplay">--</span>
+                </div>
+                <div class="flex justify-between text-sm text-indigo-100 mt-1">
+                    <span>Spread</span>
+                    <span id="spreadDisplay">--</span>
+                </div>
+                <div class="grid grid-cols-2 gap-3 text-xs mt-3">
+                    <div>
+                        <div class="text-indigo-200 uppercase tracking-wide">Best Bid</div>
+                        <div class="text-green-400 font-semibold" id="bestBidDisplay">--</div>
+                        <div class="text-indigo-200" id="bestBidQtyDisplay">--</div>
+                    </div>
+                    <div>
+                        <div class="text-indigo-200 uppercase tracking-wide">Best Ask</div>
+                        <div class="text-red-300 font-semibold" id="bestAskDisplay">--</div>
+                        <div class="text-indigo-200" id="bestAskQtyDisplay">--</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-10">
+        <div class="lg:col-span-9 space-y-4">
+            <div class="bg-gray-900 rounded-lg shadow-inner p-4" id="priceChartContainer">
+                <canvas id="priceChart"></canvas>
+            </div>
+            <div class="bg-gray-900 rounded-lg shadow-inner p-4" id="volumeChartContainer">
+                <canvas id="volumeChart"></canvas>
+            </div>
+        </div>
+        <div class="lg:col-span-1">
+            <div class="bg-gray-900 rounded-lg p-4 h-full flex flex-col">
+                <h3 class="text-lg font-semibold text-white flex items-center gap-2">
+                    <i class="fas fa-bolt text-yellow-400"></i>
+                    Liquidations
+                </h3>
+                <p class="text-xs text-gray-400 mt-1">Real-time futures liquidations (10% width).</p>
+                <div class="mt-4 space-y-3 overflow-y-auto flex-1 pr-1" id="liquidationsList">
+                    <div class="text-gray-500 text-sm">Waiting for data…</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-luxon@1.3.1/dist/chartjs-adapter-luxon.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@3.3.0/dist/chartjs-chart-financial.min.js"></script>
+<script>
+    const symbol = "{{ symbol }}".toUpperCase();
+    let watchSocket;
+    function getWatchSocket() {
+        if (watchSocket) {
+            return watchSocket;
+        }
+        if (typeof window !== 'undefined' && typeof window.socket !== 'undefined') {
+            watchSocket = window.socket;
+            return watchSocket;
+        }
+        if (typeof io !== 'undefined') {
+            watchSocket = io();
+            return watchSocket;
+        }
+        throw new Error('Socket.IO client not available');
+    }
+    const MAX_POINTS = 360;
+    const liquidations = [];
+    const MAX_LIQUIDATIONS = 100;
+
+    const orderbookShadePlugin = {
+        id: 'orderbookShade',
+        beforeDatasetsDraw(chart) {
+            const bins = chart.$orderbookBins;
+            const midPrice = chart.$midPrice;
+            if (!bins || !midPrice) return;
+
+            const volumes = [];
+            bins.forEach(bin => {
+                if (Number(bin.bid_volume) > 0) volumes.push(Number(bin.bid_volume));
+                if (Number(bin.ask_volume) > 0) volumes.push(Number(bin.ask_volume));
+            });
+            const maxVolume = Math.max(...volumes, 0);
+            if (!Number.isFinite(maxVolume) || maxVolume <= 0) return;
+
+            const { ctx, chartArea, scales } = chart;
+            const yScale = scales.y;
+            if (!yScale) return;
+
+            ctx.save();
+            bins.forEach(bin => {
+                const lowerPct = Number(bin.lower_pct ?? bin.lower ?? 0);
+                const upperPct = Number(bin.upper_pct ?? bin.upper ?? 0);
+
+                if (Number(bin.bid_volume) > 0) {
+                    const lowerPrice = midPrice * (1 - (upperPct / 100));
+                    const upperPrice = midPrice * (1 - (lowerPct / 100));
+                    drawBand(ctx, chartArea, yScale, lowerPrice, upperPrice, Number(bin.bid_volume), maxVolume, 'bid');
+                }
+                if (Number(bin.ask_volume) > 0) {
+                    const lowerPrice = midPrice * (1 + (lowerPct / 100));
+                    const upperPrice = midPrice * (1 + (upperPct / 100));
+                    drawBand(ctx, chartArea, yScale, lowerPrice, upperPrice, Number(bin.ask_volume), maxVolume, 'ask');
+                }
+            });
+            ctx.restore();
+        }
+    };
+
+    function drawBand(ctx, chartArea, yScale, lowerPrice, upperPrice, volume, maxVolume, side) {
+        const top = Math.min(yScale.getPixelForValue(lowerPrice), yScale.getPixelForValue(upperPrice));
+        const bottom = Math.max(yScale.getPixelForValue(lowerPrice), yScale.getPixelForValue(upperPrice));
+        if (!Number.isFinite(top) || !Number.isFinite(bottom)) return;
+        const intensity = Math.min(0.35, 0.05 + (volume / maxVolume) * 0.35);
+        ctx.fillStyle = side === 'bid'
+            ? `rgba(34, 197, 94, ${intensity})`
+            : `rgba(239, 68, 68, ${intensity})`;
+        ctx.fillRect(chartArea.left, top, chartArea.right - chartArea.left, bottom - top);
+    }
+
+    Chart.register(orderbookShadePlugin);
+    let candlestickAvailable = false;
+    (function registerFinancialControllers() {
+        const candidates = [
+            window['chartjs-chart-financial'],
+            window.ChartjsFinancial,
+            window.ChartFinancial,
+            window.chartjsChartFinancial,
+            Chart?.Financial,
+        ].filter(Boolean);
+        for (const mod of candidates) {
+            if (Array.isArray(mod.registerables) && mod.registerables.length) {
+                Chart.register(...mod.registerables);
+                candlestickAvailable = true;
+                return;
+            }
+            const controllers = [
+                mod.CandlestickController,
+                mod.CandlestickElement,
+                mod.OhlcController,
+                mod.OhlcElement,
+            ].filter(Boolean);
+            if (controllers.length >= 2) {
+                Chart.register(...controllers);
+                candlestickAvailable = true;
+                return;
+            }
+        }
+        console.warn('chartjs-chart-financial plugin unavailable; falling back to line chart rendering.');
+    })();
+
+    const priceCtx = document.getElementById('priceChart').getContext('2d');
+    const volumeCtx = document.getElementById('volumeChart').getContext('2d');
+    const liquidationsList = document.getElementById('liquidationsList');
+
+    let priceChart;
+    let volumeChart;
+    let candleData = [];
+    let volumeData = [];
+
+    const formatNumber = (value, digits = 2) => {
+        if (value === null || value === undefined) return '--';
+        const num = Number(value);
+        if (!Number.isFinite(num)) return '--';
+        return num.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    };
+
+    const formatUsd = (value) => {
+        if (value === null || value === undefined) return '--';
+        const num = Number(value);
+        if (!Number.isFinite(num)) return '--';
+        return `$${num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    };
+
+    const getPriceSeries = () => {
+        if (candlestickAvailable) {
+            return candleData;
+        }
+        return candleData.map(entry => ({ x: entry.x, y: entry.c }));
+    };
+
+    function buildCharts(initialData) {
+        candleData = initialData.candles.map(formatCandleEntry);
+        volumeData = initialData.candles.map(formatVolumeEntry);
+
+        const priceChartType = candlestickAvailable ? 'candlestick' : 'line';
+        const priceDataset = candlestickAvailable
+            ? {
+                label: `${symbol} Price`,
+                data: getPriceSeries(),
+                borderColor: '#f1f5f9',
+                color: {
+                    up: '#34d399',
+                    down: '#f87171',
+                    unchanged: '#94a3b8'
+                },
+                parsing: false,
+            }
+            : {
+                label: `${symbol} Close`,
+                data: getPriceSeries(),
+                borderColor: '#60a5fa',
+                backgroundColor: 'rgba(59, 130, 246, 0.25)',
+                fill: true,
+                tension: 0.15,
+                parsing: false,
+            };
+
+        priceChart = new Chart(priceCtx, {
+            type: priceChartType,
+            data: {
+                datasets: [priceDataset]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: 'white' }
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                },
+                scales: {
+                    x: {
+                        type: 'time',
+                        time: { tooltipFormat: 'MMM dd HH:mm' },
+                        ticks: { color: 'white' },
+                        grid: { color: 'rgba(148, 163, 184, 0.15)' }
+                    },
+                    y: {
+                        ticks: { color: 'white' },
+                        grid: { color: 'rgba(148, 163, 184, 0.1)' }
+                    }
+                }
+            }
+        });
+
+        priceChart.$orderbookBins = initialData.liquidity_bins || [];
+        priceChart.$midPrice = initialData.orderbook?.mid_price || null;
+
+        volumeChart = new Chart(volumeCtx, {
+            type: 'bar',
+            data: {
+                datasets: [{
+                    label: 'Volume',
+                    data: volumeData.map(d => ({ x: d.x, y: d.y })),
+                    backgroundColor: volumeData.map(d => d.color),
+                    borderSkipped: false,
+                    barPercentage: 1.0,
+                    categoryPercentage: 1.0,
+                    parsing: false,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: {
+                        type: 'time',
+                        display: false
+                    },
+                    y: {
+                        ticks: {
+                            color: 'white',
+                            callback: (val) => formatNumber(val, 0)
+                        },
+                        grid: { color: 'rgba(148, 163, 184, 0.1)' }
+                    }
+                }
+            }
+        });
+    }
+
+    function formatCandleEntry(candle) {
+        const ts = Date.parse(candle.timestamp);
+        return {
+            x: ts,
+            o: Number(candle.open),
+            h: Number(candle.high),
+            l: Number(candle.low),
+            c: Number(candle.close),
+            is_closed: Boolean(candle.is_closed),
+        };
+    }
+
+    function formatVolumeEntry(candle) {
+        const ts = Date.parse(candle.timestamp);
+        const isUp = Number(candle.close) >= Number(candle.open);
+        return {
+            x: ts,
+            y: Number(candle.volume),
+            color: isUp ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)',
+        };
+    }
+
+    function applyCandleUpdate(candle) {
+        const formatted = formatCandleEntry(candle);
+        const ts = formatted.x;
+        const volumeEntry = formatVolumeEntry(candle);
+        const index = candleData.findIndex(entry => entry.x === ts);
+
+        if (index >= 0) {
+            candleData[index] = formatted;
+            volumeData[index] = volumeEntry;
+        } else {
+            candleData.push(formatted);
+            volumeData.push(volumeEntry);
+            if (candleData.length > MAX_POINTS) {
+                candleData.shift();
+                volumeData.shift();
+            }
+        }
+
+        priceChart.data.datasets[0].data = getPriceSeries();
+        priceChart.update('none');
+
+        const dataset = volumeChart.data.datasets[0];
+        dataset.data = volumeData.map(entry => ({ x: entry.x, y: entry.y }));
+        dataset.backgroundColor = volumeData.map(entry => entry.color);
+        volumeChart.update('none');
+    }
+
+    function updateOrderbook(orderbook) {
+        if (!orderbook) return;
+        priceChart.$orderbookBins = orderbook.liquidity_bins || [];
+        priceChart.$midPrice = orderbook.mid_price || null;
+        priceChart.update('none');
+
+        document.getElementById('midPriceDisplay').textContent = formatUsd(orderbook.mid_price);
+        const spreadBps = orderbook.spread_bps !== null && orderbook.spread_bps !== undefined
+            ? `${formatNumber(orderbook.spread_bps, 2)} bps`
+            : '--';
+        document.getElementById('spreadDisplay').textContent = spreadBps;
+        document.getElementById('bestBidDisplay').textContent = formatUsd(orderbook.best_bid);
+        document.getElementById('bestAskDisplay').textContent = formatUsd(orderbook.best_ask);
+        document.getElementById('bestBidQtyDisplay').textContent = orderbook.best_bid_qty
+            ? `${formatNumber(orderbook.best_bid_qty, 4)}`
+            : '--';
+        document.getElementById('bestAskQtyDisplay').textContent = orderbook.best_ask_qty
+            ? `${formatNumber(orderbook.best_ask_qty, 4)}`
+            : '--';
+    }
+
+    function renderLiquidations() {
+        if (!liquidations.length) {
+            liquidationsList.innerHTML = '<div class="text-gray-500 text-sm">No recent liquidations.</div>';
+            return;
+        }
+        const html = liquidations.map(item => {
+            const sideClass = item.side === 'BUY' ? 'text-green-400' : 'text-red-400';
+            const borderClass = item.side === 'BUY' ? 'border-green-500/30' : 'border-red-500/30';
+            return `
+                <div class="border-l-4 ${borderClass} bg-gray-800/60 rounded-md px-3 py-2 text-xs space-y-1">
+                    <div class="flex justify-between">
+                        <span class="font-semibold ${sideClass}">${item.side}</span>
+                        <span class="text-gray-400">${new Date(item.timestamp).toLocaleTimeString()}</span>
+                    </div>
+                    <div class="flex justify-between text-gray-300">
+                        <span>Price</span>
+                        <span>${formatNumber(item.price, 2)}</span>
+                    </div>
+                    <div class="flex justify-between text-gray-300">
+                        <span>Quantity</span>
+                        <span>${formatNumber(item.quantity, 4)}</span>
+                    </div>
+                    <div class="flex justify-between text-gray-400">
+                        <span>Value</span>
+                        <span>${formatUsd(item.value)}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        liquidationsList.innerHTML = html;
+    }
+
+    function addLiquidation(entry) {
+        if (entry.symbol !== symbol) return;
+        liquidations.unshift(entry);
+        if (liquidations.length > MAX_LIQUIDATIONS) {
+            liquidations.pop();
+        }
+        renderLiquidations();
+    }
+
+    async function loadInitialData(socketInstance) {
+        const response = await fetch(`/api/watch/${symbol}/initial`);
+        const data = await response.json();
+        if (data.error) {
+            console.error(data.error);
+            return;
+        }
+        buildCharts(data);
+        updateOrderbook(data.orderbook);
+        liquidations.splice(0, liquidations.length, ...(data.liquidations || []));
+        renderLiquidations();
+        socketInstance.emit('watch_subscribe', { symbol });
+    }
+
+    function registerSocketHandlers(socketInstance) {
+        socketInstance.on('watch_orderbook', payload => {
+            if (!payload || payload.symbol !== symbol) return;
+            updateOrderbook(payload.orderbook);
+        });
+
+        socketInstance.on('watch_candle', payload => {
+            if (!payload || payload.symbol !== symbol) return;
+            applyCandleUpdate(payload.candle);
+        });
+
+        socketInstance.on('watch_error', payload => {
+            console.error('Watch error', payload);
+        });
+
+        socketInstance.on('liquidation', payload => {
+            if (!payload) return;
+            addLiquidation(payload);
+        });
+    }
+
+    function initRealtime() {
+        const socketInstance = getWatchSocket();
+        registerSocketHandlers(socketInstance);
+        window.addEventListener('beforeunload', () => {
+            socketInstance.emit('watch_unsubscribe', { symbol });
+        }, { once: true });
+        loadInitialData(socketInstance);
+    }
+
+    if (document.readyState === 'complete') {
+        initRealtime();
+    } else {
+        window.addEventListener('load', initRealtime, { once: true });
+    }
+</script>
+{% endblock %}

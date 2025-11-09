@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+
+{% block title %}Open Interest - Laakhay Data{% endblock %}
+
+{% block content %}
+<div class="p-2 h-full flex flex-col">
+    <!-- Header -->
+    <div class="mb-1 flex items-center justify-between">
+        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Open Interest</h2>
+        <div class="text-xs text-gray-500">Updated: <span id="updateTime" class="text-gray-400">--:--:--</span></div>
+    </div>
+
+    <!-- OI Cards -->
+    <div class="grid grid-cols-3 gap-1 mb-1">
+        <div id="oi-btc" class="bg-gray-800 rounded border border-gray-700 p-1.5 cursor-pointer hover:border-orange-500/50 transition">
+            <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-semibold text-gray-300">BTC</span>
+                <div class="flex gap-0.5">
+                    <span class="text-xs text-yellow-400">B</span>
+                    <span class="text-xs text-blue-400">Y</span>
+                    <span class="text-xs text-green-400">O</span>
+                    <span class="text-xs text-purple-400">H</span>
+                    <span class="text-xs text-orange-400">K</span>
+                </div>
+            </div>
+            <div class="text-base font-bold text-white" id="oi-btc-value">--</div>
+            <div class="text-xs text-gray-500" id="oi-btc-change">--</div>
+        </div>
+        <div id="oi-eth" class="bg-gray-800 rounded border border-gray-700 p-1.5 cursor-pointer hover:border-blue-500/50 transition">
+            <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-semibold text-gray-300">ETH</span>
+                <div class="flex gap-0.5">
+                    <span class="text-xs text-yellow-400">B</span>
+                    <span class="text-xs text-blue-400">Y</span>
+                    <span class="text-xs text-green-400">O</span>
+                    <span class="text-xs text-purple-400">H</span>
+                    <span class="text-xs text-orange-400">K</span>
+                </div>
+            </div>
+            <div class="text-base font-bold text-white" id="oi-eth-value">--</div>
+            <div class="text-xs text-gray-500" id="oi-eth-change">--</div>
+        </div>
+        <div id="oi-sol" class="bg-gray-800 rounded border border-gray-700 p-1.5 cursor-pointer hover:border-purple-500/50 transition">
+            <div class="flex items-center justify-between mb-0.5">
+                <span class="text-xs font-semibold text-gray-300">SOL</span>
+                <div class="flex gap-0.5">
+                    <span class="text-xs text-yellow-400">B</span>
+                    <span class="text-xs text-blue-400">Y</span>
+                    <span class="text-xs text-green-400">O</span>
+                    <span class="text-xs text-purple-400">H</span>
+                    <span class="text-xs text-orange-400">K</span>
+                </div>
+            </div>
+            <div class="text-base font-bold text-white" id="oi-sol-value">--</div>
+            <div class="text-xs text-gray-500" id="oi-sol-change">--</div>
+        </div>
+    </div>
+
+    <!-- Charts Grid -->
+    <div class="grid grid-cols-2 gap-1 mb-1 flex-1 min-h-0">
+        <!-- OI Comparison -->
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col">
+            <div class="text-xs font-semibold text-gray-400 mb-1">OI Comparison</div>
+            <div class="flex-1 min-h-0">
+                <canvas id="oiComparisonChart"></canvas>
+            </div>
+        </div>
+
+        <!-- OI Timeline -->
+        <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex flex-col">
+            <div class="text-xs font-semibold text-gray-400 mb-1">
+                Timeline <span id="selected-symbol" class="text-gray-500">(BTCUSDT)</span>
+            </div>
+            <div class="flex-1 min-h-0">
+                <canvas id="oiTimelineChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Table -->
+    <div class="bg-gray-800 rounded border border-gray-700 p-1.5 flex-1 min-h-0 flex flex-col">
+        <div class="text-xs font-semibold text-gray-400 mb-1">Details</div>
+        <div class="overflow-auto flex-1 min-h-0">
+            <table class="min-w-full divide-y divide-gray-700 text-xs">
+                <thead class="sticky top-0 bg-gray-800">
+                    <tr>
+                        <th class="px-1.5 py-0.5 text-left font-medium text-gray-400">Symbol</th>
+                        <th class="px-1.5 py-0.5 text-left font-medium text-gray-400">Provider</th>
+                        <th class="px-1.5 py-0.5 text-right font-medium text-gray-400">OI</th>
+                        <th class="px-1.5 py-0.5 text-right font-medium text-gray-400">Value</th>
+                        <th class="px-1.5 py-0.5 text-right font-medium text-gray-400">Change</th>
+                        <th class="px-1.5 py-0.5 text-left font-medium text-gray-400">Time</th>
+                    </tr>
+                </thead>
+                <tbody id="oi-table" class="divide-y divide-gray-700/50">
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Use global socket from base.html
+    const socket = window.socket;
+    if (!socket) {
+        console.error('Socket not found! Creating new one...');
+        window.socket = io();
+    }
+    
+    let oiData = {};
+    let oiHistory = {
+        'BTCUSDT': { labels: [], values: [] },
+        'ETHUSDT': { labels: [], values: [] },
+        'SOLUSDT': { labels: [], values: [] }
+    };
+    let selectedSymbol = 'BTCUSDT';
+    const MAX_POINTS = 60;
+
+    // Initialize charts
+    const oiComparisonCtx = document.getElementById('oiComparisonChart').getContext('2d');
+    const oiComparisonChart = LaakhayComponents.createCompactBarChart(oiComparisonCtx, {
+        labels: ['BTC', 'ETH', 'SOL'],
+        datasets: [
+            { label: 'Binance', data: [0, 0, 0], backgroundColor: 'rgba(234, 179, 8, 0.8)' },
+            { label: 'Bybit', data: [0, 0, 0], backgroundColor: 'rgba(59, 130, 246, 0.8)' },
+            { label: 'OKX', data: [0, 0, 0], backgroundColor: 'rgba(34, 197, 94, 0.8)' },
+            { label: 'Hyperliquid', data: [0, 0, 0], backgroundColor: 'rgba(168, 85, 247, 0.8)' },
+            { label: 'Kraken', data: [0, 0, 0], backgroundColor: 'rgba(249, 115, 22, 0.8)' }
+        ]
+    });
+    oiComparisonChart.options.scales.x.stacked = true;
+    oiComparisonChart.options.scales.y.stacked = true;
+    oiComparisonChart.options.plugins.legend = { display: true, position: 'bottom', labels: { color: '#9CA3AF', font: { size: 9 } } };
+
+    const oiTimelineCtx = document.getElementById('oiTimelineChart').getContext('2d');
+    const oiTimelineChart = LaakhayComponents.createCompactLineChart(oiTimelineCtx, { labels: [], values: [] }, 'rgb(59, 130, 246)');
+
+    function updateCards() {
+        const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+        const cardIds = ['oi-btc', 'oi-eth', 'oi-sol'];
+        const valueIds = ['oi-btc-value', 'oi-eth-value', 'oi-sol-value'];
+        const changeIds = ['oi-btc-change', 'oi-eth-change', 'oi-sol-change'];
+        
+        symbols.forEach((symbol, index) => {
+            const binanceKey = `${symbol}_binance`;
+            const bybitKey = `${symbol}_bybit`;
+            const okxKey = `${symbol}_okx`;
+            const hyperliquidKey = `${symbol}_hyperliquid`;
+            const krakenKey = `${symbol}_kraken`;
+            
+            const binanceOI = oiData[binanceKey]?.open_interest || 0;
+            const bybitOI = oiData[bybitKey]?.open_interest || 0;
+            const okxOI = oiData[okxKey]?.open_interest || 0;
+            const hyperliquidOI = oiData[hyperliquidKey]?.open_interest || 0;
+            const krakenOI = oiData[krakenKey]?.open_interest || 0;
+            
+            const avg = (binanceOI + bybitOI + okxOI + hyperliquidOI + krakenOI) / 5;
+            const prevAvg = oiHistory[symbol].values.length > 0 ? oiHistory[symbol].values[oiHistory[symbol].values.length - 1] : avg;
+            const change = prevAvg > 0 ? ((avg - prevAvg) / prevAvg * 100) : 0;
+            
+            document.getElementById(valueIds[index]).textContent = LaakhayComponents.formatLargeNumber(avg);
+            const changeEl = document.getElementById(changeIds[index]);
+            changeEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + '%';
+            changeEl.className = change >= 0 ? 'text-xs text-green-400' : 'text-xs text-red-400';
+        });
+    }
+
+    function updateComparisonChart() {
+        const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+        const binanceData = [];
+        const bybitData = [];
+        const okxData = [];
+        const hyperliquidData = [];
+        const krakenData = [];
+        
+        symbols.forEach(symbol => {
+            const binanceKey = `${symbol}_binance`;
+            const bybitKey = `${symbol}_bybit`;
+            const okxKey = `${symbol}_okx`;
+            const hyperliquidKey = `${symbol}_hyperliquid`;
+            const krakenKey = `${symbol}_kraken`;
+            
+            binanceData.push((oiData[binanceKey]?.open_interest || 0) / 1e9);
+            bybitData.push((oiData[bybitKey]?.open_interest || 0) / 1e9);
+            okxData.push((oiData[okxKey]?.open_interest || 0) / 1e9);
+            hyperliquidData.push((oiData[hyperliquidKey]?.open_interest || 0) / 1e9);
+            krakenData.push((oiData[krakenKey]?.open_interest || 0) / 1e9);
+        });
+        
+        oiComparisonChart.data.datasets[0].data = binanceData;
+        oiComparisonChart.data.datasets[1].data = bybitData;
+        oiComparisonChart.data.datasets[2].data = okxData;
+        oiComparisonChart.data.datasets[3].data = hyperliquidData;
+        oiComparisonChart.data.datasets[4].data = krakenData;
+        oiComparisonChart.update('none');
+    }
+
+    function updateTimelineChart() {
+        const history = oiHistory[selectedSymbol];
+        if (history.values.length === 0) return;
+        
+        const labels = history.labels.slice(-MAX_POINTS).map(() => '');
+        const values = history.values.slice(-MAX_POINTS);
+        
+        oiTimelineChart.data.labels = labels;
+        oiTimelineChart.data.datasets[0].data = values.map(v => v / 1e9);
+        oiTimelineChart.update('none');
+    }
+
+    function updateTable() {
+        const tbody = document.getElementById('oi-table');
+        const rows = [];
+        
+        ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'].forEach(symbol => {
+            ['binance', 'bybit', 'okx', 'hyperliquid', 'kraken'].forEach(provider => {
+                const key = `${symbol}_${provider}`;
+                const data = oiData[key];
+                if (!data) return;
+                
+                const oi = data.open_interest || 0;
+                const value = data.oi_value || 0;
+                const change = data.change_1m || 0;
+                const time = LaakhayComponents.formatTime(data.timestamp);
+                
+                rows.push(`
+                    <tr class="hover:bg-gray-700/30">
+                        <td class="px-1.5 py-0.5 text-gray-300">${symbol}</td>
+                        <td class="px-1.5 py-0.5">${LaakhayComponents.getProviderBadge(provider)}</td>
+                        <td class="px-1.5 py-0.5 text-right text-gray-300">${LaakhayComponents.formatLargeNumber(oi)}</td>
+                        <td class="px-1.5 py-0.5 text-right text-gray-300">${LaakhayComponents.formatCurrency(value)}</td>
+                        <td class="px-1.5 py-0.5 text-right ${change >= 0 ? 'text-green-400' : 'text-red-400'}">${change >= 0 ? '+' : ''}${change.toFixed(2)}%</td>
+                        <td class="px-1.5 py-0.5 text-gray-500">${time}</td>
+                    </tr>
+                `);
+            });
+        });
+        
+        tbody.innerHTML = rows.join('');
+    }
+
+    // Symbol selection
+    ['oi-btc', 'oi-eth', 'oi-sol'].forEach((id, index) => {
+        const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+        document.getElementById(id).addEventListener('click', function() {
+            selectedSymbol = symbols[index];
+            document.getElementById('selected-symbol').textContent = `(${selectedSymbol})`;
+            updateTimelineChart();
+        });
+    });
+
+    // Socket handlers
+    socket.on('open_interest', (data) => {
+        const key = `${data.symbol}_${data.provider}`;
+        oiData[key] = data;
+        
+        // Update history
+        if (!oiHistory[data.symbol]) oiHistory[data.symbol] = { labels: [], values: [] };
+        const history = oiHistory[data.symbol];
+        const now = new Date();
+        history.labels.push('');
+        history.values.push(data.open_interest || 0);
+        if (history.values.length > MAX_POINTS) {
+            history.labels.shift();
+            history.values.shift();
+        }
+        
+        updateCards();
+        updateComparisonChart();
+        updateTimelineChart();
+        updateTable();
+        document.getElementById('updateTime').textContent = LaakhayComponents.formatTime(data.timestamp);
+    });
+
+    // Initial load
+    socket.on('connect', () => {
+        fetch('/api/open-interest/current')
+            .then(r => r.json())
+            .then(data => {
+                Object.entries(data).forEach(([key, value]) => {
+                    oiData[key] = value;
+                });
+                updateCards();
+                updateComparisonChart();
+                updateTable();
+            });
+    });
+</script>
+{% endblock %}
